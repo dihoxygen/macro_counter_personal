@@ -1,14 +1,22 @@
 import { toDayKey } from '../domain/days';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
-import type { EntryRepository, EntryVersionRepository, ProteinGoalRepository, SavedFoodRepository } from './repositories';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type {
+  CalorieGoalRepository,
+  EntryRepository,
+  EntryVersionRepository,
+  ProteinGoalRepository,
+  SavedFoodRepository,
+} from './repositories';
 
 const FORMAT = 'macro-counter-export';
-const FORMAT_VERSION = 1;
+/** 2 from feature 008, which added calorieGoals (research R11). */
+const FORMAT_VERSION = 2;
 
 export interface ExportRecords {
   entries: LogEntry[];
   savedFoods: SavedFood[];
   proteinGoals: ProteinGoal[];
+  calorieGoals: CalorieGoal[];
   entryVersions: EntryVersion[];
 }
 
@@ -23,6 +31,7 @@ export interface ExportSources {
   entries: Pick<EntryRepository, 'listAll'>;
   savedFoods: Pick<SavedFoodRepository, 'listAll'>;
   goals: Pick<ProteinGoalRepository, 'listAll'>;
+  calorieGoals: Pick<CalorieGoalRepository, 'listAll'>;
   entryVersions: Pick<EntryVersionRepository, 'listAll'>;
 }
 
@@ -32,13 +41,14 @@ export function buildExport(records: ExportRecords, exportedAt: Date): ExportFil
 }
 
 export async function readExport(sources: ExportSources, exportedAt: Date): Promise<ExportFile> {
-  const [entries, savedFoods, proteinGoals, entryVersions] = await Promise.all([
+  const [entries, savedFoods, proteinGoals, calorieGoals, entryVersions] = await Promise.all([
     sources.entries.listAll(),
     sources.savedFoods.listAll(),
     sources.goals.listAll(),
+    sources.calorieGoals.listAll(),
     sources.entryVersions.listAll(),
   ]);
-  return buildExport({ entries, savedFoods, proteinGoals, entryVersions }, exportedAt);
+  return buildExport({ entries, savedFoods, proteinGoals, calorieGoals, entryVersions }, exportedAt);
 }
 
 export function exportFileName(date: Date): string {

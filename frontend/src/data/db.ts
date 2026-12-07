@@ -7,17 +7,22 @@ import {
 } from 'idb';
 import { z } from 'zod';
 import { newId } from './ids';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
 import { runMigrations, type Migration } from './migrations';
 
 /** The single-user database from before feature 003; adopted once by the owner (legacyAdoption.ts). */
 export const DB_NAME = 'macro-counter';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The shape of a record on the wire, separate from the database's own version (data-model.md). */
 export const RECORD_SCHEMA_VERSION = 1;
 
-export type OutboxKey = `entry:${string}` | `food:${string}` | `goal:${string}` | `version:${string}`;
+export type OutboxKey =
+  | `entry:${string}`
+  | `food:${string}`
+  | `goal:${string}`
+  | `calorieGoal:${string}`
+  | `version:${string}`;
 export type OutboxOp = 'upsert' | 'restore' | 'delete' | 'insert';
 
 /** A local change waiting to reach the server. `deletedAt` is set on a delete, whose record is already gone. */
@@ -39,6 +44,7 @@ export interface MacroDb extends DBSchema {
   entries: { key: string; value: LogEntry; indexes: { dayKey: string } };
   savedFoods: { key: string; value: SavedFood; indexes: { lastUsedAt: string } };
   proteinGoals: { key: string; value: ProteinGoal; indexes: { effectiveFrom: string } };
+  calorieGoals: { key: string; value: CalorieGoal; indexes: { effectiveFrom: string } };
   entryVersions: {
     key: string;
     value: EntryVersion;
@@ -55,6 +61,7 @@ const SYNC_STORES: StoreNames<MacroDb>[] = [
   'entries',
   'savedFoods',
   'proteinGoals',
+  'calorieGoals',
   'entryVersions',
   'outbox',
   'quarantine',
@@ -124,6 +131,15 @@ const migrations: Migration<UpgradeCtx>[] = [
       db.createObjectStore('quarantine', { keyPath: 'key' });
       // A failed migration must leave the old data as it was, not half converted.
       void prepareForFirstSync(tx).catch(() => tx.abort());
+    },
+  },
+  {
+    // Feature 008 (research R4): the calorie goal's own store. Nothing else changes.
+    version: 3,
+    up: ({ db }) => {
+      db.createObjectStore('calorieGoals', { keyPath: 'id' }).createIndex('effectiveFrom', 'effectiveFrom', {
+        unique: true,
+      });
     },
   },
 ];

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../test';
 import { adminSql, invite, uniqueUsername } from './db';
-import { completeSetup, logManually, nextCode, PASSWORD, signIn, signOut } from './flows';
+import { completeSetup, logManually, nextCode, PASSWORD, setCalorieGoal, signIn, signOut } from './flows';
 import {
   anotherDevice,
   changeAmount,
@@ -45,6 +45,17 @@ test.describe('the same log on every device (US1)', () => {
 
     const c = await anotherDevice(browser, testInfo, account);
     await expect(entryList(c.page)).toContainText('Oats', { timeout: SYNC_TIMEOUT });
+  });
+
+  test('a calorie goal set on one device shows on the other (feature 008, SC-004)', async ({ browser }, testInfo) => {
+    const { account, first: a } = await newAccount(browser, testInfo, 'kcal');
+    const b = await anotherDevice(browser, testInfo, account);
+
+    await setCalorieGoal(a.page, 2200);
+    await expect(b.page.getByRole('region', { name: /calorie goal/i })).toContainText('2,200 kcal', { timeout: SYNC_TIMEOUT });
+
+    await b.page.getByRole('button', { name: 'Goal settings' }).click();
+    await expect(b.page.getByRole('form', { name: /calorie goal/i }).getByLabel(/daily calorie goal/i)).toHaveValue('2200');
   });
 
   test('a hand-verified day adds up the same on both devices (SC-006)', async ({ browser }, testInfo) => {

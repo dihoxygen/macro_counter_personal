@@ -39,6 +39,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<ProteinGoalRow> ProteinGoals => Set<ProteinGoalRow>();
     public DbSet<SavedFoodAlias> SavedFoodAliases => Set<SavedFoodAlias>();
     public DbSet<ProteinGoalAlias> ProteinGoalAliases => Set<ProteinGoalAlias>();
+    public DbSet<CalorieGoalRow> CalorieGoals => Set<CalorieGoalRow>();
+    public DbSet<CalorieGoalAlias> CalorieGoalAliases => Set<CalorieGoalAlias>();
     public DbSet<SyncState> SyncStates => Set<SyncState>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -363,6 +365,35 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         builder.Entity<ProteinGoalAlias>(alias =>
         {
             alias.ToTable("protein_goal_aliases", ActivitySchema);
+            alias.HasKey(a => new { a.UserId, a.AliasId });
+            alias.Property(a => a.UserId).HasColumnName("user_id");
+            alias.Property(a => a.AliasId).HasColumnName("alias_id");
+            alias.Property(a => a.CanonicalId).HasColumnName("canonical_id");
+            alias.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CalorieGoalRow>(goal =>
+        {
+            goal.ToTable("calorie_goals", ActivitySchema, t =>
+                t.HasCheckConstraint("ck_calorie_goals_kcal", "kcal is null or (kcal > 0 and kcal <= 20000)"));
+            goal.HasKey(g => new { g.UserId, g.Id });
+            goal.Property(g => g.UserId).HasColumnName("user_id");
+            goal.Property(g => g.Id).HasColumnName("id");
+            goal.Property(g => g.CreatedAt).HasColumnName("created_at");
+            goal.Property(g => g.EffectiveAt).HasColumnName("effective_at");
+            goal.Property(g => g.SchemaVersion).HasColumnName("schema_version");
+            goal.Property(g => g.Revision).HasColumnName("revision");
+            goal.Property(g => g.DeletedAt).HasColumnName("deleted_at");
+            goal.Property(g => g.EffectiveFrom).HasColumnName("effective_from");
+            goal.Property(g => g.Kcal).HasColumnName("kcal");
+            goal.HasIndex(g => new { g.UserId, g.Revision }).HasDatabaseName("ix_calorie_goals_user_id_revision");
+            goal.HasIndex(g => new { g.UserId, g.EffectiveFrom }).HasDatabaseName("ux_calorie_goals_natural_key").IsUnique();
+            goal.HasOne<AppUser>().WithMany().HasForeignKey(g => g.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CalorieGoalAlias>(alias =>
+        {
+            alias.ToTable("calorie_goal_aliases", ActivitySchema);
             alias.HasKey(a => new { a.UserId, a.AliasId });
             alias.Property(a => a.UserId).HasColumnName("user_id");
             alias.Property(a => a.AliasId).HasColumnName("alias_id");

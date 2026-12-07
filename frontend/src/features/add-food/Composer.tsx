@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { SavedFood } from '../../data/records';
 import { reviewTotal, type ReviewState } from '../../domain/review';
+import type { Macros } from '../../domain/types';
 import type { Estimate } from '../../api/estimates';
 import { RelogForm } from '../recent/RelogForm';
 import { DescribeInput } from './DescribeInput';
@@ -10,6 +11,9 @@ import { PhotoInput } from './PhotoInput';
 import { QuickPicks } from './QuickPicks';
 import { ReviewEstimate } from './ReviewEstimate';
 import { useEstimateFlow } from './useEstimateFlow';
+
+const NOTHING_PENDING = { proteinG: 0, kcal: 0 } as const;
+const pendingOf = ({ proteinG, kcal }: Macros) => ({ proteinG, kcal });
 import { usePhotoSelection } from './usePhotoSelection';
 
 type Method = 'describe' | 'photo' | 'manual';
@@ -30,7 +34,8 @@ interface Props {
   /** Opens the full Recent foods screen (FR-008). */
   onMoreRecent: () => void;
   /** The protein of the card under review, or 0 when none is open (FR-004). */
-  onPendingChange: (proteinG: number) => void;
+  /** The open estimate's protein and calories, shown as pending (feature 004; calories from feature 008). */
+  onPendingChange: (pending: Pick<Macros, 'proteinG' | 'kcal'>) => void;
 }
 
 /**
@@ -75,7 +80,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
   }, [services, offline]);
 
   useEffect(() => {
-    onPendingChange(phase.kind === 'review' ? reviewTotal(phase.state).proteinG : 0);
+    onPendingChange(phase.kind === 'review' ? pendingOf(reviewTotal(phase.state)) : NOTHING_PENDING);
   }, [phase, onPendingChange]);
 
   // Move focus to a card when it opens, and back to the field once it is confirmed (research R7). A layout
@@ -171,7 +176,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
             initial={phase.state}
             onConfirm={confirm}
             onDiscard={flow.reset}
-            onChange={(state) => onPendingChange(reviewTotal(state).proteinG)}
+            onChange={(state) => onPendingChange(pendingOf(reviewTotal(state)))}
           />
         )}
         {phase.kind === 'unrecognized' && (

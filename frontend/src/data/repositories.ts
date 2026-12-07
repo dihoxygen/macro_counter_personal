@@ -1,5 +1,5 @@
 import type { DayKey, MealCategory } from '../domain/types';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
 
 // UI and domain code use these interfaces only; never IndexedDB directly (Principle III).
 
@@ -46,6 +46,14 @@ export interface ProteinGoalRepository {
   /** grams must be finite and > 0, or null to clear the goal from that day on. */
   setGoal(effectiveFrom: DayKey, grams: number | null): Promise<ProteinGoal>;
   listAll(): Promise<ProteinGoal[]>;
+}
+
+/** Feature 008: the daily calorie goal, apart from the protein goal so the two never conflict (research R1). */
+export interface CalorieGoalRepository {
+  /** kcal must be finite, > 0 and ≤ 20,000, or null to clear the goal from that day on. */
+  setGoal(effectiveFrom: DayKey, kcal: number | null): Promise<CalorieGoal>;
+  /** The full history, oldest first. */
+  listAll(): Promise<CalorieGoal[]>;
 }
 
 /**

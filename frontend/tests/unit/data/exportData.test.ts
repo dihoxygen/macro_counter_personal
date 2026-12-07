@@ -4,6 +4,7 @@ import { IdbDevicePreferences } from '../../../src/data/devicePreferences';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { IdbEntryVersionRepository } from '../../../src/data/entryVersionRepository';
 import { buildExport, exportFileName, readExport } from '../../../src/data/exportData';
+import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { NewEntry } from '../../../src/data/repositories';
 import { IdbSavedFoodRepository } from '../../../src/data/savedFoodRepository';
@@ -26,6 +27,7 @@ const sourcesFor = (database: Db) => ({
   entries: new IdbEntryRepository(database),
   savedFoods: new IdbSavedFoodRepository(database),
   goals: new IdbProteinGoalRepository(database),
+  calorieGoals: new IdbCalorieGoalRepository(database),
   entryVersions: new IdbEntryVersionRepository(database),
 });
 
@@ -38,15 +40,16 @@ beforeEach(async () => {
 
 describe('buildExport', () => {
   it('holds every record type under a versioned header', () => {
-    const file = buildExport({ entries: [], savedFoods: [], proteinGoals: [], entryVersions: [] }, new Date('2026-11-04T09:00:00.000Z'));
+    const file = buildExport({ entries: [], savedFoods: [], proteinGoals: [], calorieGoals: [], entryVersions: [] }, new Date('2026-11-04T09:00:00.000Z'));
 
     expect(file).toEqual({
       format: 'macro-counter-export',
-      formatVersion: 1,
+      formatVersion: 2,
       exportedAt: '2026-11-04T09:00:00.000Z',
       entries: [],
       savedFoods: [],
       proteinGoals: [],
+      calorieGoals: [],
       entryVersions: [],
     });
   });
@@ -58,6 +61,8 @@ describe('readExport', () => {
     await sources.entries.update(entry.id, { name: 'Plantain' });
     await sources.savedFoods.upsertFromEntry(banana);
     await sources.goals.setGoal('2026-11-04', 150);
+    await sources.calorieGoals.setGoal('2026-11-03', 2150.5);
+    await sources.calorieGoals.setGoal('2026-11-04', null);
 
     const file = await readExport(sources, new Date());
 
@@ -67,6 +72,10 @@ describe('readExport', () => {
     expect(file.entryVersions.map((v) => v.name)).toEqual(['Banana']);
     expect(file.savedFoods).toHaveLength(1);
     expect(file.proteinGoals).toHaveLength(1);
+    expect(file.calorieGoals.map((g) => [g.effectiveFrom, g.kcal])).toEqual([
+      ['2026-11-03', 2150.5],
+      ['2026-11-04', null],
+    ]);
   });
 
   it('leaves out what only makes sense on this device', async () => {

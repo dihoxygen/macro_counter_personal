@@ -67,7 +67,7 @@ describe('changes from another device', () => {
     const user = userEvent.setup();
     const { changes, services } = await setup();
     await renderWithServices(<GoalSettings onSaved={() => undefined} />, services);
-    const field = await screen.findByRole('spinbutton');
+    const field = await screen.findByLabelText(/daily protein goal/i);
 
     await services.goals.setGoal(toDayKey(now), 150);
     await act(async () => changes.emit(new Set(['goal'])));

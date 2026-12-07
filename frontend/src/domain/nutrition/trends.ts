@@ -49,7 +49,7 @@ export function buildTrend(
   for (let back = rangeDays - 1; back >= 0; back--) {
     const dayKey = daysBefore(today, back);
     const macros = byDay.get(dayKey);
-    days.push({ dayKey, totals: macros ? sumMacros(macros) : null, goalG: goalForDay(goals, dayKey) });
+    days.push({ dayKey, totals: macros ? sumMacros(macros) : null, goalG: goalForDay(goals, dayKey, 'grams') });
   }
 
   const withData = days.flatMap((day) => (day.totals ? [day.totals] : []));

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncApi } from '../../../src/api/sync';
 import { createChanges } from '../../../src/data/changes';
+import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
 import { openDb, type Db } from '../../../src/data/db';
+import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { unsyncedCount } from '../../../src/data/outbox';
 import type { NewEntry } from '../../../src/data/repositories';
@@ -146,6 +148,15 @@ describe('unsyncedCount', () => {
     await new IdbSavedFoodRepository(db).upsertFromEntry(banana);
 
     expect(await unsyncedCount(db)).toBe(1);
+  });
+
+  it('counts a changed calorie goal like a protein goal: one change each (feature 008)', async () => {
+    await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2000);
+    expect(await unsyncedCount(db)).toBe(1);
+
+    await new IdbProteinGoalRepository(db).setGoal('2026-11-04', 150);
+    await new IdbSavedFoodRepository(db).upsertFromEntry(banana);
+    expect(await unsyncedCount(db)).toBe(2);
   });
 
   it('is zero when nothing is waiting', async () => {

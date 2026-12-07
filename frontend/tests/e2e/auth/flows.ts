@@ -80,9 +80,18 @@ export async function logManually(page: Page, name: string, protein: number) {
 
 export async function setProteinGoal(page: Page, grams: number) {
   await page.getByRole('button', { name: /set a protein goal/i }).click();
-  await page.getByLabel(/daily protein goal/i).fill(String(grams));
-  await page.getByRole('button', { name: /save/i }).click();
+  const form = page.getByRole('form', { name: /protein goal/i });
+  await form.getByLabel(/daily protein goal/i).fill(String(grams));
+  await form.getByRole('button', { name: /save/i }).click();
   await expect(page.getByRole('region', { name: /protein goal/i })).toContainText(`/ ${grams} g`);
+}
+
+/** Feature 008: sets the daily calorie goal from Today and returns there. */
+export async function setCalorieGoal(page: Page, kcal: number) {
+  await page.getByRole('button', { name: 'Goal settings' }).click();
+  const form = page.getByRole('form', { name: /calorie goal/i });
+  await form.getByLabel(/daily calorie goal/i).fill(String(kcal));
+  await form.getByRole('button', { name: /save/i }).click();
 }
 
 export async function signOut(page: Page) {

@@ -5,6 +5,7 @@ import { createChanges } from '../../../src/data/changes';
 import { openDb, type Db } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { peek, pendingCount, quarantineCount } from '../../../src/data/outbox';
+import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { LogEntry } from '../../../src/data/records';
 import type { NewEntry } from '../../../src/data/repositories';
@@ -321,6 +322,41 @@ describe('merges', () => {
     expect(await db.get('savedFoods', food.id)).toBeUndefined();
     expect(await db.get('savedFoods', 'canonical')).toBeDefined();
     expect(await pendingCount(db)).toBe(0);
+  });
+});
+
+describe('calorie goals (feature 008)', () => {
+  it('sends a calorie goal as its own kind of change', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2150.5);
+
+    await engine.runRound();
+
+    expect(api.pushes[0]!.changes).toEqual([{ type: 'calorieGoal', op: 'upsert', id: goal.id, record: goal }]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('moves a merged calorie goal to its canonical id', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2000);
+    api.respond = () => ({
+      revision: 1,
+      results: [{ type: 'calorieGoal', id: goal.id, status: 'merged', canonicalId: 'canonical' }],
+    });
+
+    await engine.runRound();
+
+    expect(await db.get('calorieGoals', goal.id)).toBeUndefined();
+    expect(await db.get('calorieGoals', 'canonical')).toMatchObject({ kcal: 2000 });
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('sets aside a calorie goal the server would refuse', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2000);
+    await db.put('calorieGoals', { ...goal, kcal: 25000 });
+
+    await engine.runRound();
+
+    expect(api.pushes).toEqual([]);
+    expect(await quarantineCount(db)).toBe(1);
   });
 });
 

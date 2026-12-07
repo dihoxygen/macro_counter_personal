@@ -29,8 +29,6 @@ const appOptions = (testInfo: TestInfo) => ({
 /** A browser profile of its own, like another device. */
 export async function newDevice(browser: Browser, testInfo: TestInfo): Promise<Device> {
   const context = await browser.newContext(appOptions(testInfo));
-  // As in test.ts: this context did not come from the fixture.
-  await context.addInitScript(() => sessionStorage.setItem('macro.introPlayed', '1'));
   const page = await context.newPage();
   return { context, page };
 }

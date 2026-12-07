@@ -11,6 +11,7 @@ import type { CameraService } from '../media/camera';
 import type {
   DevicePreferences,
   EntryRepository,
+  CalorieGoalRepository,
   EntryVersionRepository,
   ProteinGoalRepository,
   SavedFoodRepository,
@@ -22,6 +23,8 @@ export interface UserData {
   entries: EntryRepository;
   savedFoods: SavedFoodRepository;
   goals: ProteinGoalRepository;
+  /** The daily calorie goal (feature 008). */
+  calorieGoals: CalorieGoalRepository;
   /** Settings such as the last camera used, kept with this account's data (FR-016). */
   devicePreferences: DevicePreferences;
   /** Confirms entries into the log and remembers each food (FR-014). */

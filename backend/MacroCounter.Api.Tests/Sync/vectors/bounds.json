@@ -34,6 +34,14 @@
       "effectiveFrom": "2026-11-04",
       "grams": 150
     },
+    "calorieGoal": {
+      "id": "66666666-6666-4666-8666-666666666666",
+      "createdAt": "2026-11-04T08:00:00.000Z",
+      "updatedAt": "2026-11-04T08:00:00.000Z",
+      "schemaVersion": 1,
+      "effectiveFrom": "2026-11-04",
+      "kcal": 2000
+    },
     "version": {
       "id": "55555555-5555-4555-8555-555555555555",
       "entryId": "11111111-1111-4111-8111-111111111111",
@@ -83,6 +91,17 @@
     { "name": "goal at limit", "type": "goal", "patch": { "grams": 10000 }, "valid": true },
     { "name": "goal zero", "type": "goal", "patch": { "grams": 0 }, "valid": false, "reason": "invalid_record" },
     { "name": "goal over limit", "type": "goal", "patch": { "grams": 10001 }, "valid": false, "reason": "invalid_record" },
+    { "name": "calorie goal as given", "type": "calorieGoal", "patch": {}, "valid": true },
+    { "name": "calorie goal null", "type": "calorieGoal", "patch": { "kcal": null }, "valid": true },
+    { "name": "calorie goal of 1", "type": "calorieGoal", "patch": { "kcal": 1 }, "valid": true },
+    { "name": "calorie goal decimal", "type": "calorieGoal", "patch": { "kcal": 2150.5 }, "valid": true },
+    { "name": "calorie goal at limit", "type": "calorieGoal", "patch": { "kcal": 20000 }, "valid": true },
+    { "name": "calorie goal zero", "type": "calorieGoal", "patch": { "kcal": 0 }, "valid": false, "reason": "invalid_record" },
+    { "name": "calorie goal negative", "type": "calorieGoal", "patch": { "kcal": -1 }, "valid": false, "reason": "invalid_record" },
+    { "name": "calorie goal over limit", "type": "calorieGoal", "patch": { "kcal": 20000.01 }, "valid": false, "reason": "invalid_record" },
+    { "name": "calorie goal as text", "type": "calorieGoal", "patch": { "kcal": "2000" }, "valid": false, "reason": "invalid_record" },
+    { "name": "calorie goal effectiveFrom Feb 30", "type": "calorieGoal", "patch": { "effectiveFrom": "2026-02-30" }, "valid": false, "reason": "invalid_record" },
+    { "name": "unknown calorie goal schema", "type": "calorieGoal", "patch": { "schemaVersion": 2 }, "valid": false, "reason": "unknown_schema_version" },
 
     { "name": "dayKey not a date", "type": "entry", "patch": { "dayKey": "2026-13-40" }, "valid": false, "reason": "invalid_record" },
     { "name": "dayKey wrong shape", "type": "entry", "patch": { "dayKey": "04/11/2026" }, "valid": false, "reason": "invalid_record" },

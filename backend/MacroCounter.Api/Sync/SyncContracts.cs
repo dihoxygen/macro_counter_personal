@@ -69,6 +69,15 @@ public sealed record ProteinGoalDto(
     DateOnly EffectiveFrom,
     double? Grams);
 
+/// <summary>The calorie goal (feature 008): the protein goal's shape, in kilocalories.</summary>
+public sealed record CalorieGoalDto(
+    Guid Id,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int SchemaVersion,
+    DateOnly EffectiveFrom,
+    double? Kcal);
+
 public sealed record PushResult(string Type, Guid Id, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CanonicalId = null);
 
@@ -128,6 +137,8 @@ public static class SyncJson
     {
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
+        // The web defaults read "2000" as 2000; the device's bounds and the contract want a JSON number (008 vectors).
+        NumberHandling = JsonNumberHandling.Strict,
         Converters = { new OffsetTimestampConverter() },
     };
 

@@ -89,6 +89,20 @@ public sealed class ProteinGoalRow
     public double? Grams { get; set; }
 }
 
+/// <summary>The calorie twin of <see cref="ProteinGoalRow"/>, stored apart so the two never conflict (008 research R1).</summary>
+public sealed class CalorieGoalRow
+{
+    public Guid UserId { get; set; }
+    public Guid Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset EffectiveAt { get; set; }
+    public int SchemaVersion { get; set; }
+    public long Revision { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public DateOnly EffectiveFrom { get; set; }
+    public double? Kcal { get; set; }
+}
+
 public sealed class SavedFoodAlias
 {
     public Guid UserId { get; set; }
@@ -97,6 +111,13 @@ public sealed class SavedFoodAlias
 }
 
 public sealed class ProteinGoalAlias
+{
+    public Guid UserId { get; set; }
+    public Guid AliasId { get; set; }
+    public Guid CanonicalId { get; set; }
+}
+
+public sealed class CalorieGoalAlias
 {
     public Guid UserId { get; set; }
     public Guid AliasId { get; set; }

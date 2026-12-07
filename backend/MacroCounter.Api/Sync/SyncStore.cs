@@ -142,7 +142,8 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
             {
                 "version" => (await InsertVersionAsync((EntryVersionDto)valid.Record!), null),
                 "food" => await UpsertFoodAsync((SavedFoodDto)valid.Record!),
-                "goal" => await UpsertGoalAsync((ProteinGoalDto)valid.Record!),
+                "goal" => await UpsertGoalAsync(ProteinGoals, GoalFields.From((ProteinGoalDto)valid.Record!)),
+                "calorieGoal" => await UpsertGoalAsync(CalorieGoals, GoalFields.From((CalorieGoalDto)valid.Record!)),
                 _ => (change.Op == "delete"
                     ? await DeleteEntryAsync(change.Id, Correct(change.DeletedAt!.Value))
                     : await UpsertEntryAsync(valid.Index, (LogEntryDto)valid.Record!, restore: change.Op == "restore"), (Guid?)null),
@@ -351,11 +352,11 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
             : await ScalarGuidAsync("select canonical_id from macro_data.saved_food_aliases where user_id = $1 and alias_id = $2", userId, id.Value) ?? id;
 
         /// <summary>The row a food or goal change belongs to: a known alias's target, or the natural key's owner, recorded as a new alias (R4).</summary>
-        private async Task<Guid?> MergeTargetAsync(string aliasTable, Guid id, string naturalKeyQuery, params object?[] naturalKey)
+        private async Task<Guid?> MergeTargetAsync(string table, string aliasTable, Guid id, string naturalKeyQuery, params object?[] naturalKey)
         {
             var known = await ScalarGuidAsync($"select canonical_id from macro_data.{aliasTable} where user_id = $1 and alias_id = $2", userId, id);
             if (known is not null) return known;
-            if (await EffectiveAtAsync(aliasTable == "saved_food_aliases" ? "saved_foods" : "protein_goals", id) is not null) return null;
+            if (await EffectiveAtAsync(table, id) is not null) return null;
 
             var canonical = await ScalarGuidAsync(naturalKeyQuery, [userId, .. naturalKey]);
             if (canonical is not null)
@@ -370,7 +371,7 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         {
             var effective = Correct(food.UpdatedAt);
             var normalized = Normalize(food.Name);
-            var canonical = await MergeTargetAsync("saved_food_aliases", food.Id,
+            var canonical = await MergeTargetAsync("saved_foods", "saved_food_aliases", food.Id,
                 "select id from macro_data.saved_foods where user_id = $1 and normalized_name = $2 and ref_unit = $3 and deleted_at is null",
                 normalized, food.ReferenceQuantity.Unit);
             var target = canonical ?? food.Id;
@@ -413,38 +414,53 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         /// <summary>Done here rather than in SQL: C# and the device's trim() agree on Unicode whitespace (vectors/normalize.json).</summary>
         private static string Normalize(string name) => name.Trim().ToLowerInvariant();
 
-        private async Task<(string Status, Guid? CanonicalId)> UpsertGoalAsync(ProteinGoalDto goal)
+        // ---- Goals: protein and calorie goals share these rules, each in its own tables (008 research R2) ----
+
+        private sealed record GoalTable(string Table, string AliasTable, string ValueColumn);
+
+        private static readonly GoalTable ProteinGoals = new("protein_goals", "protein_goal_aliases", "grams");
+        private static readonly GoalTable CalorieGoals = new("calorie_goals", "calorie_goal_aliases", "kcal");
+
+        private sealed record GoalFields(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int SchemaVersion,
+            DateOnly EffectiveFrom, double? Value)
+        {
+            public static GoalFields From(ProteinGoalDto g) => new(g.Id, g.CreatedAt, g.UpdatedAt, g.SchemaVersion, g.EffectiveFrom, g.Grams);
+
+            public static GoalFields From(CalorieGoalDto g) => new(g.Id, g.CreatedAt, g.UpdatedAt, g.SchemaVersion, g.EffectiveFrom, g.Kcal);
+        }
+
+        private async Task<(string Status, Guid? CanonicalId)> UpsertGoalAsync(GoalTable table, GoalFields goal)
         {
             var effective = Correct(goal.UpdatedAt);
-            var canonical = await MergeTargetAsync("protein_goal_aliases", goal.Id,
-                "select id from macro_data.protein_goals where user_id = $1 and effective_from = $2", goal.EffectiveFrom);
+            var canonical = await MergeTargetAsync(table.Table, table.AliasTable, goal.Id,
+                $"select id from macro_data.{table.Table} where user_id = $1 and effective_from = $2", goal.EffectiveFrom);
             var target = canonical ?? goal.Id;
             var mergedOr = (string other) => canonical is null ? other : Merged;
 
-            if (await EffectiveAtAsync("protein_goals", target) is { } storedAt)
+            if (await EffectiveAtAsync(table.Table, target) is { } storedAt)
             {
                 if (storedAt >= effective)
                 {
-                    await BumpAsync("protein_goals", target);
+                    await BumpAsync(table.Table, target);
                     return (mergedOr(Superseded), canonical);
                 }
-                await ExecuteAsync("""
-                    update macro_data.protein_goals set effective_at = $3, schema_version = $4, revision = $5, grams = $6
+                await ExecuteAsync($"""
+                    update macro_data.{table.Table} set effective_at = $3, schema_version = $4, revision = $5, {table.ValueColumn} = $6
                     where user_id = $1 and id = $2
-                    """, userId, target, effective, goal.SchemaVersion, NextRevision(), goal.Grams);
+                    """, userId, target, effective, goal.SchemaVersion, NextRevision(), goal.Value);
                 return (mergedOr(Applied), canonical);
             }
 
-            await ExecuteAsync("""
-                insert into macro_data.protein_goals (user_id, id, created_at, effective_at, schema_version, revision, effective_from, grams)
+            await ExecuteAsync($"""
+                insert into macro_data.{table.Table} (user_id, id, created_at, effective_at, schema_version, revision, effective_from, {table.ValueColumn})
                 values ($1, $2, $3, $4, $5, $6, $7, $8)
-                """, userId, goal.Id, goal.CreatedAt, effective, goal.SchemaVersion, NextRevision(), goal.EffectiveFrom, goal.Grams);
+                """, userId, goal.Id, goal.CreatedAt, effective, goal.SchemaVersion, NextRevision(), goal.EffectiveFrom, goal.Value);
             return (Applied, null);
         }
     }
 
     /// <summary>
-    /// Everything after <paramref name="since"/>, oldest first. One repeatable-read snapshot covers all four tables, so a
+    /// Everything after <paramref name="since"/>, oldest first. One repeatable-read snapshot covers all five tables, so a
     /// push committing partway through cannot leave a change behind the returned cursor.
     /// </summary>
     public async Task<PullResponse> PullAsync(Guid userId, long since, int limit, DateTimeOffset serverNow, CancellationToken cancellationToken)
@@ -514,6 +530,13 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         {
             var revision = r.GetInt64(0);
             return (revision, new PulledRecord("goal", revision, new ProteinGoalDto(r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2),
+                r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetDouble(6))));
+        });
+
+        await ReadAsync("revision, id, created_at, effective_at, schema_version, effective_from, kcal", "calorie_goals", r =>
+        {
+            var revision = r.GetInt64(0);
+            return (revision, new PulledRecord("calorieGoal", revision, new CalorieGoalDto(r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2),
                 r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetDouble(6))));
         });
 

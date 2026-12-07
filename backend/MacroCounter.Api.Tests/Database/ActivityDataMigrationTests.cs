@@ -10,9 +10,10 @@ public class ActivityDataMigrationTests(PostgresFixture db) : IAsyncLifetime
     private const string CheckViolation = "23514";
 
     private static readonly string[] Tables =
-        ["log_entries", "entry_versions", "saved_foods", "protein_goals", "saved_food_aliases", "protein_goal_aliases", "sync_state"];
+        ["log_entries", "entry_versions", "saved_foods", "protein_goals", "saved_food_aliases", "protein_goal_aliases",
+         "calorie_goals", "calorie_goal_aliases", "sync_state"];
 
-    private static readonly string[] RecordTables = ["log_entries", "entry_versions", "saved_foods", "protein_goals"];
+    private static readonly string[] RecordTables = ["log_entries", "entry_versions", "saved_foods", "protein_goals", "calorie_goals"];
 
     private Guid _user;
 
@@ -106,6 +107,7 @@ public class ActivityDataMigrationTests(PostgresFixture db) : IAsyncLifetime
         Assert.Contains("(user_id, normalized_name, ref_unit)", foods);
         Assert.Contains("deleted_at IS NULL", foods);
         Assert.True(await HasIndex("protein_goals", "(user_id, effective_from)"));
+        Assert.True(await HasIndex("calorie_goals", "(user_id, effective_from)"));
     }
 
     [Theory]

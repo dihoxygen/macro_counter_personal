@@ -8,7 +8,8 @@ test('a described food can be logged without the mouse @desktop-only', async ({ 
   await expect(page.getByText(/nothing logged yet/i)).toBeVisible();
 
   const field = composer(page).getByLabel('What did you eat?');
-  for (let i = 0; i < 10 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
+  // A budget, not a requirement: header buttons and the goal prompts (protein and, since 008, calories) come first.
+  for (let i = 0; i < 12 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press('Tab');
   }
   await expect(field).toBeFocused();

@@ -66,6 +66,9 @@ public class SyncValidatorTests
     [Theory]
     [InlineData("food", "delete")]
     [InlineData("goal", "delete")]
+    [InlineData("calorieGoal", "delete")]
+    [InlineData("calorieGoal", "restore")]
+    [InlineData("calorieGoal", "insert")]
     [InlineData("version", "delete")]
     [InlineData("food", "restore")]
     [InlineData("version", "restore")]
@@ -79,6 +82,16 @@ public class SyncValidatorTests
             op == "delete" ? null : JsonSerializer.SerializeToElement(new { }), op == "delete" ? DateTimeOffset.UnixEpoch : null);
 
         Assert.Equal("invalid_record", Assert.Single(Validate(change).Invalid).Reason);
+    }
+
+    [Fact]
+    public void A_calorie_goal_upsert_is_accepted_and_its_id_must_match()
+    {
+        var record = Vectors["base"]!["calorieGoal"]!.AsObject();
+        var change = ChangeFor("calorieGoal", record);
+
+        Assert.Empty(Validate(change).Invalid);
+        Assert.Equal("invalid_record", Assert.Single(Validate(change with { Id = Guid.NewGuid() }).Invalid).Reason);
     }
 
     [Fact]

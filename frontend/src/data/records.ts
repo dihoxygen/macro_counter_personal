@@ -65,3 +65,13 @@ export const ProteinGoalSchema = z.object({
   grams: z.number().gt(0).nullable(),
 });
 export type ProteinGoal = z.infer<typeof ProteinGoalSchema>;
+
+/** Feature 008: the daily calorie goal, in kcal, stored apart from the protein goal (research R1). */
+export const MAX_CALORIE_GOAL_KCAL = 20_000;
+
+export const CalorieGoalSchema = z.object({
+  ...RecordMeta,
+  effectiveFrom: DayKeySchema,
+  kcal: z.number().gt(0).max(MAX_CALORIE_GOAL_KCAL).nullable(),
+});
+export type CalorieGoal = z.infer<typeof CalorieGoalSchema>;

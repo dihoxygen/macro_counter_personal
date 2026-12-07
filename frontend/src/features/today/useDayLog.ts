@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useServices } from '../../app/services';
-import type { LogEntry, ProteinGoal } from '../../data/records';
+import type { CalorieGoal, LogEntry, ProteinGoal } from '../../data/records';
 import { goalForDay } from '../../domain/goals';
 import { sumMacros } from '../../domain/nutrition/totals';
 import type { DayKey } from '../../domain/types';
@@ -14,11 +14,12 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
   const services = useServices();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [goals, setGoals] = useState<ProteinGoal[]>([]);
+  const [calorieGoals, setCalorieGoals] = useState<CalorieGoal[]>([]);
   const [selected, setSelected] = useState<LogEntry | null>(null);
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const remote = useRemoteChanges('entry', 'goal');
+  const remote = useRemoteChanges('entry', 'goal', 'calorieGoal');
   const selectedId = selected?.id;
 
   // Unsaved edits stay when an open entry changes elsewhere; saving resolves that like any edit (contracts/ui-sync.md).
@@ -38,11 +39,12 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([services.entries.listByDay(dayKey), services.goals.listAll()]).then(
-      ([list, history]) => {
+    void Promise.all([services.entries.listByDay(dayKey), services.goals.listAll(), services.calorieGoals.listAll()]).then(
+      ([list, history, calorieHistory]) => {
         if (!active) return;
         setEntries(list);
         setGoals(history);
+        setCalorieGoals(calorieHistory);
       },
     );
     return () => {
@@ -53,7 +55,9 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
   return {
     entries,
     totals: sumMacros(entries.map((e) => e.macros)),
-    goalG: goalForDay(goals, dayKey),
+    goalG: goalForDay(goals, dayKey, 'grams'),
+    /** The calorie goal that applied on this day (feature 008), shown against the day's calories. */
+    goalKcal: goalForDay(calorieGoals, dayKey, 'kcal'),
     // An editor opened on another day (before a rollover or navigation) is not shown.
     editing: selected?.dayKey === dayKey ? selected : null,
     notice,

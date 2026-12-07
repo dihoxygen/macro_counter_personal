@@ -69,6 +69,11 @@ const schemas = {
     effectiveFrom: CalendarDate,
     grams: z.number().gt(0).max(10_000).nullable(),
   }),
+  calorieGoal: z.strictObject({
+    ...Meta,
+    effectiveFrom: CalendarDate,
+    kcal: z.number().gt(0).max(20_000).nullable(),
+  }),
 };
 
 export type BoundsType = keyof typeof schemas;

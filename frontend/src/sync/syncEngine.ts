@@ -57,6 +57,10 @@ async function buildChange(db: Db, item: OutboxItem): Promise<PushChange | undef
     const record = await db.get('savedFoods', id);
     return record && { type, op: 'upsert', id, record };
   }
+  if (type === 'calorieGoal') {
+    const record = await db.get('calorieGoals', id);
+    return record && { type, op: 'upsert', id, record };
+  }
   const record = await db.get('proteinGoals', id);
   return record && { type, op: 'upsert', id, record };
 }
@@ -108,7 +112,9 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
       try {
         const response = await api.push(request);
         const merges: Merge[] = response.results.flatMap(({ type, id, status, canonicalId }) =>
-          status === 'merged' && canonicalId && (type === 'food' || type === 'goal') ? [{ type, id, canonicalId }] : [],
+          status === 'merged' && canonicalId && (type === 'food' || type === 'goal' || type === 'calorieGoal')
+            ? [{ type, id, canonicalId }]
+            : [],
         );
         await applyMerges(db, merges, changes);
         await ack(db, sent);

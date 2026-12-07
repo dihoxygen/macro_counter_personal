@@ -284,6 +284,21 @@ public class SyncConflictTests(PostgresFixture db) : IAsyncLifetime
         Assert.NotNull(changes.Find("goal", goal));
     }
 
+    [Fact]
+    public async Task An_older_calorie_goal_change_is_superseded_and_the_stored_one_comes_back()
+    {
+        var goal = Guid.NewGuid();
+        await _client.PushAsync(Now, Upsert("calorieGoal", goal, CalorieGoal(goal, Now, 2000)));
+        Advance();
+        var cursor = await Cursor();
+
+        var push = await _client.PushAsync(Now, Upsert("calorieGoal", goal, CalorieGoal(goal, Now.AddHours(-1), 1500)));
+
+        Assert.Equal(["superseded"], push.Statuses());
+        var back = (await _client.PullAllAsync(cursor)).Find("calorieGoal", goal);
+        Assert.Equal(2000, back!.Value.GetProperty("record").GetProperty("kcal").GetDouble());
+    }
+
     // ---- Long offline (constitution III) ----
 
     [Fact]

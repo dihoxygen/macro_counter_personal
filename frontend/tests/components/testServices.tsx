@@ -5,13 +5,10 @@ import type { AuthApi, SessionState } from '../../src/api/auth';
 import { EstimateError } from '../../src/api/estimates';
 import { createChanges } from '../../src/data/changes';
 import { openDb } from '../../src/data/db';
-import { IdbEntryRepository } from '../../src/data/entryRepository';
-import { IdbEntryVersionRepository } from '../../src/data/entryVersionRepository';
 import { readExport } from '../../src/data/exportData';
 import { LogService } from '../../src/data/logService';
 import type { SyncService, SyncSnapshot } from '../../src/sync/syncService';
-import { IdbProteinGoalRepository } from '../../src/data/proteinGoalRepository';
-import { IdbSavedFoodRepository } from '../../src/data/savedFoodRepository';
+import { createUserRepositories } from '../../src/data/userRepositories';
 import { IdbDevicePreferences } from '../../src/data/devicePreferences';
 import { ServicesProvider, type Services } from '../../src/app/services';
 import type { ActiveAccount, DeviceRepository } from '../../src/data/deviceRepository';
@@ -104,19 +101,18 @@ export function fakeSync(overrides: Partial<SyncService> = {}): SyncService {
 /** Real repositories on a fresh fake-indexeddb database; API calls stubbed. */
 export async function createTestServices(overrides: Partial<Services> = {}): Promise<Services> {
   const db = await openDb(`component-test-${++dbCounter}-${Date.now()}`);
-  const entries = new IdbEntryRepository(db);
-  const savedFoods = new IdbSavedFoodRepository(db);
-  const goals = new IdbProteinGoalRepository(db);
+  // Overrides may bring their own change bus; the repositories announce writes on the one the app will use.
+  const changes = overrides.changes ?? createChanges();
+  const { entries, savedFoods, goals, calorieGoals, entryVersions } = createUserRepositories(db, changes, () => undefined);
   const log = new LogService(entries, savedFoods);
   const devicePreferences = new IdbDevicePreferences(db);
-  const entryVersions = new IdbEntryVersionRepository(db);
-  const changes = createChanges();
   const sync = fakeSync();
-  const exportData = () => readExport({ entries, savedFoods, goals, entryVersions }, new Date());
+  const exportData = () => readExport({ entries, savedFoods, goals, calorieGoals, entryVersions }, new Date());
   return {
     entries,
     savedFoods,
     goals,
+    calorieGoals,
     log,
     devicePreferences,
     entryVersions,
@@ -142,6 +138,7 @@ export async function createTestServices(overrides: Partial<Services> = {}): Pro
       entries,
       savedFoods,
       goals,
+      calorieGoals,
       log,
       devicePreferences,
       entryVersions,

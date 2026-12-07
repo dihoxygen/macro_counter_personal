@@ -115,6 +115,53 @@ describe('pull', () => {
     expect(page.changes[1]).toEqual({ type: 'entry', revision: 2, id: 'e2', deleted: true });
   });
 
+  it('reads calorie goals (feature 008)', async () => {
+    const record = {
+      id: 'c1',
+      createdAt: '2026-11-04T08:00:00.000Z',
+      updatedAt: '2026-11-04T08:00:00.000Z',
+      schemaVersion: 1,
+      effectiveFrom: '2026-11-04',
+      kcal: 2000,
+    };
+    fetchMock.mockResolvedValue(
+      json({ changes: [{ type: 'calorieGoal', revision: 1, record }], cursor: 1, hasMore: false, serverNow: 'x' }),
+    );
+
+    const page = await syncApi.pull(0);
+
+    expect(page.changes).toEqual([{ type: 'calorieGoal', revision: 1, record }]);
+  });
+
+  it('skips a kind of change it does not know, keeping the rest and the cursor', async () => {
+    fetchMock.mockResolvedValue(
+      json({
+        changes: [
+          { type: 'entry', revision: 1, record: entry },
+          { type: 'mealPlan', revision: 2, record: { id: 'm1', anything: true } },
+          { type: 'mealPlan', revision: 3, id: 'm2', deleted: true },
+        ],
+        cursor: 3,
+        hasMore: false,
+        serverNow: 'x',
+      }),
+    );
+
+    const page = await syncApi.pull(0);
+
+    expect(page.changes.map((c) => c.type)).toEqual(['entry']);
+    expect(page.cursor).toBe(3);
+  });
+
+  it('still rejects a calorie goal out of bounds', async () => {
+    const record = { id: 'c1', createdAt: 'x', updatedAt: 'x', schemaVersion: 1, effectiveFrom: '2026-11-04', kcal: 0 };
+    fetchMock.mockResolvedValue(
+      json({ changes: [{ type: 'calorieGoal', revision: 1, record }], cursor: 1, hasMore: false, serverNow: 'x' }),
+    );
+
+    await expect(syncApi.pull(0)).rejects.toThrow();
+  });
+
   it('rejects a record that does not match its type', async () => {
     fetchMock.mockResolvedValue(
       json({ changes: [{ type: 'entry', revision: 1, record: { id: 'e1' } }], cursor: 1, hasMore: false, serverNow: 'x' }),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { View } from '../../App';
 import { Composer } from '../add-food/Composer';
@@ -14,15 +14,24 @@ interface Props {
   /** False while another view is shown over the still-mounted Today (feature 004, research R1). */
   active?: boolean;
   onNavigate: (view: View) => void;
+  /** Calories of the open estimate, for the pinned calorie bar above every screen (feature 008, FR-011). */
+  onPendingKcalChange?: (kcal: number) => void;
 }
 
-export function TodayScreen({ active = true, onNavigate }: Props) {
+export function TodayScreen({ active = true, onNavigate, onPendingKcalChange }: Props) {
   const { now } = useServices();
   const dayKey = useCurrentDayKey();
   const [refreshKey, setRefreshKey] = useState(0);
   const [pendingProteinG, setPendingProteinG] = useState(0);
   const wasActive = useRef(active);
   const day = useDayLog(dayKey, refreshKey);
+  const onPending = useCallback(
+    ({ proteinG, kcal }: { proteinG: number; kcal: number }) => {
+      setPendingProteinG(proteinG);
+      onPendingKcalChange?.(kcal);
+    },
+    [onPendingKcalChange],
+  );
 
   // Other views can change entries and goals; reload when Today becomes visible again.
   useEffect(() => {
@@ -68,6 +77,7 @@ export function TodayScreen({ active = true, onNavigate }: Props) {
         <TotalsPanel
           totals={day.totals}
           goalG={day.goalG}
+          goalKcal={day.goalKcal}
           pendingG={pendingProteinG}
           onSetGoal={() => onNavigate('goal')}
         />
@@ -85,7 +95,7 @@ export function TodayScreen({ active = true, onNavigate }: Props) {
         refreshKey={refreshKey}
         onLogged={() => setRefreshKey((k) => k + 1)}
         onMoreRecent={() => onNavigate('recent')}
-        onPendingChange={setPendingProteinG}
+        onPendingChange={onPending}
       />
     </section>
   );

@@ -58,6 +58,7 @@ describe('schema v2', () => {
   it('adds the sync stores and their indexes', async () => {
     const db = await openDb(uniqueName());
     expect([...db.objectStoreNames].sort()).toEqual([
+      'calorieGoals',
       'entries',
       'entryVersions',
       'meta',
@@ -75,7 +76,7 @@ describe('schema v2', () => {
 
   it('starts a new database at cursor 0 with an empty outbox', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(2);
+    expect(await db.get('meta', 'schemaVersion')).toBe(3);
     expect(await db.get('meta', 'sync.cursor')).toBe(0);
     expect(await db.get('meta', 'outboxSeq')).toBe(0);
     expect(await db.count('outbox')).toBe(0);
@@ -92,7 +93,7 @@ describe('the v1 to v2 migration', () => {
     const entry = await db.get('entries', 'e1');
     expect(entry).toMatchObject({ ...v1Entry('e1', 'Egg'), mealCategory: null });
     expect(entry!.versionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await db.get('meta', 'schemaVersion')).toBe(2);
+    expect(await db.get('meta', 'schemaVersion')).toBe(3);
     db.close();
   });
 
@@ -138,6 +139,21 @@ describe('the v1 to v2 migration', () => {
     const entry = await db.get('entries', 'e1');
     expect(entry!.savedFoodId).toBe('other-food');
     expect(entry!.updatedAt).toBe('2026-02-03T04:05:06.000Z');
+    db.close();
+  });
+});
+
+// Feature 008 (research R4): version 3 only adds the calorie goal store.
+describe('the migration to v3', () => {
+  it('adds an empty calorieGoals store and leaves every existing record as it was', async () => {
+    const name = await v1Database({ entries: [v1Entry('e1', 'Egg')], foods: [v1Food('f1', 'Oats')], goals: [v1Goal] });
+    const db = await openDb(name);
+
+    expect(await db.count('calorieGoals')).toBe(0);
+    expect(await db.get('proteinGoals', 'goal-1')).toEqual(v1Goal);
+    expect(await db.get('savedFoods', 'f1')).toMatchObject(v1Food('f1', 'Oats'));
+    expect(await db.get('entries', 'e1')).toMatchObject({ name: 'Egg' });
+    expect(await db.get('meta', 'schemaVersion')).toBe(3);
     db.close();
   });
 });

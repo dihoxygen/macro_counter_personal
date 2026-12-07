@@ -249,6 +249,78 @@ namespace MacroCounter.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalAlias", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("AliasId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("alias_id");
+
+                    b.Property<Guid>("CanonicalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("canonical_id");
+
+                    b.HasKey("UserId", "AliasId");
+
+                    b.ToTable("calorie_goal_aliases", "macro_data");
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalRow", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_at");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<double?>("Kcal")
+                        .HasColumnType("double precision")
+                        .HasColumnName("kcal");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("UserId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_calorie_goals_natural_key");
+
+                    b.HasIndex("UserId", "Revision")
+                        .HasDatabaseName("ix_calorie_goals_user_id_revision");
+
+                    b.ToTable("calorie_goals", "macro_data", t =>
+                        {
+                            t.HasCheckConstraint("ck_calorie_goals_kcal", "kcal is null or (kcal > 0 and kcal <= 20000)");
+                        });
+                });
+
             modelBuilder.Entity("MacroCounter.Api.Data.EntryVersionRow", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -900,6 +972,24 @@ namespace MacroCounter.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalAlias", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalRow", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MacroCounter.Api.Data.EntryVersionRow", b =>

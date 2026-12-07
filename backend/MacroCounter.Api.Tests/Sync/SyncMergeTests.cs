@@ -129,6 +129,31 @@ public class SyncMergeTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_same_calorie_goal_day_is_one_goal_and_the_newer_value_wins()
+    {
+        await _client.PushAsync(Now, Upsert("calorieGoal", _first, CalorieGoal(_first, Now.AddMinutes(-5), 2200)));
+
+        var push = await _client.PushAsync(Now, Upsert("calorieGoal", _second, CalorieGoal(_second, Now, 2000)));
+
+        AssertMerged(push, _first);
+        Assert.Equal(2000, await Sql.Scalar<double>(db.AdminConnectionString, "select kcal from macro_data.calorie_goals where id = @i", ("i", _first)));
+        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString,
+            "select canonical_id from macro_data.calorie_goal_aliases where alias_id = @a", ("a", _second)));
+    }
+
+    [Fact]
+    public async Task A_calorie_goal_and_a_protein_goal_for_the_same_day_are_both_kept()
+    {
+        await _client.PushAsync(Now, Upsert("goal", _first, Goal(_first, Now, 150)));
+
+        var push = await _client.PushAsync(Now, Upsert("calorieGoal", _second, CalorieGoal(_second, Now, 2000)));
+
+        Assert.Equal(["applied"], push.Statuses());
+        Assert.Equal(150, await Sql.Scalar<double>(db.AdminConnectionString, "select grams from macro_data.protein_goals where id = @i", ("i", _first)));
+        Assert.Equal(2000, await Sql.Scalar<double>(db.AdminConnectionString, "select kcal from macro_data.calorie_goals where id = @i", ("i", _second)));
+    }
+
+    [Fact]
     public async Task A_change_sent_to_an_alias_reaches_the_canonical_row()
     {
         await _client.PushAsync(Now, Upsert("food", _first, Food(_first, Now.AddMinutes(-5), kcal: 100)));

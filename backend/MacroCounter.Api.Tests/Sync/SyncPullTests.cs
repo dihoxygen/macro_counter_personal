@@ -43,6 +43,25 @@ public class SyncPullTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Calorie_goals_come_back_in_their_own_shape_and_a_cleared_one_has_null_kcal()
+    {
+        var (set, cleared) = (Guid.NewGuid(), Guid.NewGuid());
+        await _client.PushAsync(Now,
+            Upsert("calorieGoal", set, CalorieGoal(set, Now, 2200, "2026-11-03")),
+            Upsert("calorieGoal", cleared, CalorieGoal(cleared, Now, null, "2026-11-04")));
+
+        var changes = await _client.PullAllAsync();
+
+        Assert.Equal(["calorieGoal", "calorieGoal"], changes.Select(c => c.GetProperty("type").GetString()!));
+        var first = changes.Find("calorieGoal", set)!.Value.GetProperty("record");
+        Assert.Equal("2026-11-03", first.GetProperty("effectiveFrom").GetString());
+        Assert.Equal(2200, first.GetProperty("kcal").GetDouble());
+        Assert.False(first.TryGetProperty("grams", out _));
+        var second = changes.Find("calorieGoal", cleared)!.Value.GetProperty("record");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, second.GetProperty("kcal").ValueKind);
+    }
+
+    [Fact]
     public async Task Pages_follow_the_cursor_and_say_when_there_is_more()
     {
         var ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();

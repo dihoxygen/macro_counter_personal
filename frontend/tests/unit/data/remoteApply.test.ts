@@ -5,7 +5,8 @@ import { openDb, type Db } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { peek } from '../../../src/data/outbox';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../../../src/data/records';
+import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../../../src/data/records';
 import { applyMerges, applyPulled } from '../../../src/data/remoteApply';
 
 const NOW = '2026-11-04T09:00:00.000Z';
@@ -53,6 +54,15 @@ const goal = (id: string, effectiveFrom = '2026-11-04'): ProteinGoal => ({
   schemaVersion: 1,
   effectiveFrom,
   grams: 150,
+});
+
+const calorieGoal = (id: string, effectiveFrom = '2026-11-04', kcal: number | null = 2000): CalorieGoal => ({
+  id,
+  createdAt: NOW,
+  updatedAt: NOW,
+  schemaVersion: 1,
+  effectiveFrom,
+  kcal,
 });
 
 let db: Db;
@@ -153,6 +163,42 @@ describe('applyPulled', () => {
     expect((await db.getAll('proteinGoals')).map((g) => g.id)).toEqual([mine.id]);
   });
 
+  it('writes a pulled calorie goal without queueing it, and says so', async () => {
+    const listener = vi.fn();
+    changes.subscribe(listener);
+
+    await apply([{ type: 'calorieGoal', revision: 1, record: calorieGoal('c1') }]);
+
+    expect(await db.get('calorieGoals', 'c1')).toEqual(calorieGoal('c1'));
+    expect(await db.get('proteinGoals', 'c1')).toBeUndefined();
+    expect(await peek(db, 10)).toEqual([]);
+    expect([...listener.mock.calls[0]![0]]).toEqual(['calorieGoal']);
+  });
+
+  it('replaces a local calorie goal for the same day under another id', async () => {
+    await db.put('calorieGoals', calorieGoal('mine'));
+
+    await apply([{ type: 'calorieGoal', revision: 1, record: calorieGoal('canonical', '2026-11-04', 1800) }]);
+
+    expect(await db.getAll('calorieGoals')).toEqual([calorieGoal('canonical', '2026-11-04', 1800)]);
+  });
+
+  it('keeps a pending local calorie goal for the same day, for the push to merge', async () => {
+    const mine = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2200);
+
+    await apply([{ type: 'calorieGoal', revision: 1, record: calorieGoal('canonical') }]);
+
+    expect((await db.getAll('calorieGoals')).map((g) => g.id)).toEqual([mine.id]);
+  });
+
+  it('leaves a protein goal for the same day alone', async () => {
+    await db.put('proteinGoals', goal('protein'));
+
+    await apply([{ type: 'calorieGoal', revision: 1, record: calorieGoal('calories') }]);
+
+    expect((await db.getAll('proteinGoals')).map((g) => g.id)).toEqual(['protein']);
+  });
+
   it('tells subscribers once a page, with what changed', async () => {
     const listener = vi.fn();
     changes.subscribe(listener);
@@ -164,7 +210,7 @@ describe('applyPulled', () => {
     ]);
 
     expect(listener).toHaveBeenCalledOnce();
-    expect(listener).toHaveBeenCalledWith(new Set(['entry', 'food']));
+    expect(listener).toHaveBeenCalledWith(new Set(['entry', 'food']), 'remote');
   });
 
   it('says nothing about an empty page', async () => {
@@ -211,6 +257,16 @@ describe('applyMerges', () => {
     await applyMerges(db, [{ type: 'goal', id: 'alias', canonicalId: 'canonical' }], changes);
 
     expect((await db.getAll('proteinGoals')).map((g) => g.id)).toEqual(['canonical']);
+  });
+
+  it('moves a merged calorie goal to its canonical id and drops its queued change', async () => {
+    await db.put('calorieGoals', calorieGoal('alias'));
+    await db.put('outbox', { key: 'calorieGoal:alias', op: 'upsert', seq: 1 });
+
+    await applyMerges(db, [{ type: 'calorieGoal', id: 'alias', canonicalId: 'canonical' }], changes);
+
+    expect((await db.getAll('calorieGoals')).map((g) => g.id)).toEqual(['canonical']);
+    expect(await peek(db, 10)).toEqual([]);
   });
 
   it('drops a queued change for the old id', async () => {

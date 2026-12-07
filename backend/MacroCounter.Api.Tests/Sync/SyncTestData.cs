@@ -58,6 +58,17 @@ public static class SyncTestData
             ["grams"] = grams,
         };
 
+    public static object CalorieGoal(Guid id, DateTimeOffset updatedAt, double? kcal = 2000, string effectiveFrom = "2026-11-04") =>
+        new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["createdAt"] = Iso(Start),
+            ["updatedAt"] = Iso(updatedAt),
+            ["schemaVersion"] = 1,
+            ["effectiveFrom"] = effectiveFrom,
+            ["kcal"] = kcal,
+        };
+
     public static object Version(Guid id, Guid entryId, DateTimeOffset updatedAt, DateTimeOffset replacedAt,
         string changeType = "edit", double amount = 120, string? meal = "breakfast", Guid? savedFoodId = null) =>
         new Dictionary<string, object?>

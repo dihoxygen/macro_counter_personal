@@ -48,6 +48,23 @@ public class SyncPushTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_calorie_goal_is_applied_and_stored_apart_from_the_protein_goal()
+    {
+        var (protein, calories) = (Guid.NewGuid(), Guid.NewGuid());
+
+        var result = await _client.PushAsync(Now,
+            Upsert("goal", protein, Goal(protein, Now)),
+            Upsert("calorieGoal", calories, CalorieGoal(calories, Now, 2150.5)));
+
+        Assert.Equal(["applied", "applied"], result.Statuses());
+        Assert.Equal("calorieGoal", result.GetProperty("results")[1].GetProperty("type").GetString());
+        Assert.Equal(1L, await Count("protein_goals"));
+        Assert.Equal(1L, await Count("calorie_goals"));
+        Assert.Equal(2150.5, await Sql.Scalar<double>(db.AdminConnectionString,
+            "select kcal from macro_data.calorie_goals where id = @i", ("i", calories)));
+    }
+
+    [Fact]
     public async Task Sending_the_same_push_again_changes_no_data()
     {
         var id = Guid.NewGuid();

@@ -158,3 +158,29 @@ describe('TodayScreen header navigation', () => {
     }
   });
 });
+
+// Feature 008 (SC-003): the pinned bar and the totals panel always show the same calories.
+describe('Today calories against the goal', () => {
+  it('the totals panel and the calorie bar agree', async () => {
+    const services = await createTestServices();
+    const today = toDayKey(new Date());
+    await services.calorieGoals.setGoal(today, 2000);
+    for (const kcal of [389.4, 122.3, 105.6]) {
+      await services.entries.create({
+        dayKey: today,
+        loggedAt: new Date().toISOString(),
+        name: `Food ${kcal}`,
+        quantity: { amount: 100, unit: 'g' },
+        macros: { kcal, proteinG: 1, carbsG: 1, fatG: 1 },
+        source: 'manual',
+        savedFoodId: null,
+        mealCategory: 'breakfast',
+      });
+    }
+    await renderWithServices(<App />, services);
+
+    const panel = () => within(screen.getByRole('region', { name: /totals/i })).getByRole('group', { name: 'Calories' });
+    await vi.waitFor(() => expect(panel()).toHaveTextContent('617 / 2,000 kcal'));
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Calorie goal' })).toHaveTextContent('617 / 2,000 kcal'));
+  });
+});

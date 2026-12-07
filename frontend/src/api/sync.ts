@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { EntryVersionSchema, LogEntrySchema, ProteinGoalSchema, SavedFoodSchema } from '../data/records';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../data/records';
+import { CalorieGoalSchema, EntryVersionSchema, LogEntrySchema, ProteinGoalSchema, SavedFoodSchema } from '../data/records';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../data/records';
 import { apiFetch } from './http';
 
 // The typed client for /api/sync (specs/007-cross-device-sync/contracts/sync-api.yaml).
@@ -16,6 +16,7 @@ export type PushChange =
   | { type: 'entry'; op: 'upsert' | 'restore'; id: string; record: PushedEntry }
   | { type: 'food'; op: 'upsert'; id: string; record: SavedFood }
   | { type: 'goal'; op: 'upsert'; id: string; record: ProteinGoal }
+  | { type: 'calorieGoal'; op: 'upsert'; id: string; record: CalorieGoal }
   | { type: 'version'; op: 'insert'; id: string; record: PushedVersion }
   | { type: 'entry'; op: 'delete'; id: string; deletedAt: string };
 
@@ -24,7 +25,7 @@ export interface PushRequest {
   changes: PushChange[];
 }
 
-const RecordType = z.enum(['entry', 'food', 'goal', 'version']);
+const RecordType = z.enum(['entry', 'food', 'goal', 'calorieGoal', 'version']);
 
 const PushResponseSchema = z.object({
   revision: z.number().int(),
@@ -43,6 +44,7 @@ const PulledChangeSchema = z.union([
   z.object({ type: z.literal('entry'), revision: z.number().int(), record: LogEntrySchema }),
   z.object({ type: z.literal('food'), revision: z.number().int(), record: SavedFoodSchema }),
   z.object({ type: z.literal('goal'), revision: z.number().int(), record: ProteinGoalSchema }),
+  z.object({ type: z.literal('calorieGoal'), revision: z.number().int(), record: CalorieGoalSchema }),
   z.object({ type: z.literal('version'), revision: z.number().int(), record: EntryVersionSchema }),
   z.object({
     type: z.enum(['entry', 'food', 'goal']),
@@ -53,8 +55,27 @@ const PulledChangeSchema = z.union([
 ]);
 export type PulledChange = z.infer<typeof PulledChangeSchema>;
 
+/**
+ * A kind of change this version does not know is skipped, not a reason to refuse the page, so a newer server can add
+ * record types without breaking devices that have not updated yet (008 research R3). Known kinds stay strict.
+ */
+const PulledChangesSchema = z.array(z.unknown()).transform((changes, ctx) => {
+  const known: PulledChange[] = [];
+  for (const [index, change] of changes.entries()) {
+    const type = (change as { type?: unknown } | null)?.type;
+    if (!RecordType.safeParse(type).success) continue;
+    const parsed = PulledChangeSchema.safeParse(change);
+    if (!parsed.success) {
+      ctx.addIssue({ code: 'custom', message: `change ${index} does not match its type`, path: [index] });
+      return z.NEVER;
+    }
+    known.push(parsed.data);
+  }
+  return known;
+});
+
 const PullResponseSchema = z.object({
-  changes: z.array(PulledChangeSchema),
+  changes: PulledChangesSchema,
   cursor: z.number().int(),
   hasMore: z.boolean(),
   serverNow: z.string(),

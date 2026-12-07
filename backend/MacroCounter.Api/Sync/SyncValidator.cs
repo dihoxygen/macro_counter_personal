@@ -23,6 +23,7 @@ public static class SyncValidator
     private const double MaxQuantity = 100_000;
     private const double MaxKcal = 100_000;
     private const double MaxMacro = 10_000;
+    private const double MaxCalorieGoal = 20_000;
     private const int MaxNameLength = 120;
 
     public static readonly string InvalidRecord = AuditLog.Code(AuditReason.InvalidRecord);
@@ -49,6 +50,7 @@ public static class SyncValidator
         ("entry", "upsert" or "restore") => Read<LogEntryDto>(change, e => e.Id, IsValid),
         ("food", "upsert") => Read<SavedFoodDto>(change, f => f.Id, IsValid),
         ("goal", "upsert") => Read<ProteinGoalDto>(change, g => g.Id, IsValid),
+        ("calorieGoal", "upsert") => Read<CalorieGoalDto>(change, g => g.Id, IsValid),
         ("version", "insert") => Read<EntryVersionDto>(change, v => v.Id, IsValid),
         _ => (null, InvalidRecord),
     };
@@ -87,6 +89,9 @@ public static class SyncValidator
 
     private static bool IsValid(ProteinGoalDto g) =>
         g.Grams is null || (double.IsFinite(g.Grams.Value) && g.Grams > 0 && g.Grams <= MaxMacro);
+
+    private static bool IsValid(CalorieGoalDto g) =>
+        g.Kcal is null || (double.IsFinite(g.Kcal.Value) && g.Kcal > 0 && g.Kcal <= MaxCalorieGoal);
 
     private static bool IsName(string name) => name.Trim().Length > 0 && name.Length <= MaxNameLength;
 
