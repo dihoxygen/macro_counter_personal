@@ -31,6 +31,11 @@ whole, as a new entry in one quick step.
   before logging. Breakfast, Lunch, Dinner and Snacks are always visible above the input methods, with the
   time-of-day guess pre-selected, and the 3–5 pm gap that fell into Snacks is closed (Lunch until 4 pm,
   Dinner from 4 pm). See User Story 5 and FR-023 to FR-028.
+- Q: (Owner feedback while testing 008: a three-item Chick-fil-A estimate showed a separate Meal field on each
+  item, all set to Snacks.) How should a multi-item AI estimate be grouped? → A: All its items are one meal in
+  one category, chosen before asking for the estimate. Items stay separate inside it, so each can be edited or
+  removed on its own. This confirms Q1, User Story 1 scenario 4, User Story 3 scenario 2 and User Story 5
+  (scenario 9 added).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -125,6 +130,9 @@ again, and check that it lands in Dinner without a further choice.
    the new meal, and the composer's selection stays as it was.
 8. **Given** an estimate card is open, **When** I change the composer's meal, **Then** the open card's Meal
    field changes to match until I set the card's field myself.
+9. **Given** Lunch is selected in the composer, **When** I describe several foods (for example strips, fries
+   and a sauce) and ask for an estimate, **Then** the card shows a single Meal field already set to Lunch, with
+   no Meal field on any item, each item keeps its own Edit and Remove, and confirming logs one Lunch meal.
 
 ---
 

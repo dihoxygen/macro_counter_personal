@@ -290,6 +290,9 @@ the next log lands in Dinner with no further choice.
   - changing a confirm step's Meal saves that entry in the new meal and leaves the composer's selection unchanged
   - with an estimate card open, changing the composer's meal updates the card's Meal until the card's field is
     set by hand, after which it stays
+  - with Lunch picked, a three-item estimate (mocked) opens with one Meal field = Lunch and no per-item Meal
+    field. Each item has Edit and Remove, and Confirm calls `confirmMeal` once with `mealCategory: 'lunch'`
+    (spec US5 scenario 9)
 - [ ] T080 [P] [US5] Review state tests in `frontend/tests/unit/domain/reviewMeal.test.ts`: `followComposerMeal(state,
   meal)` sets the card's meal only while `mealTouched` is false, and `setMeal` sets `mealTouched`
 - [ ] T081 [P] [US5] E2E in `frontend/tests/e2e/composer-meal.spec.ts`, using `page.clock` (desktop and mobile
