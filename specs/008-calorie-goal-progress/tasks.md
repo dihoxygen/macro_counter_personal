@@ -134,6 +134,7 @@ Frontend:
 - [X] T044 [P] Record in [quickstart.md](./quickstart.md) any deviation found while implementing, and keep [contracts/](./contracts/) in step with the final behaviour.
 - [X] T045 Run the full gate: `dotnet test backend/MacroCounter.sln`, `npm --prefix frontend test -- --coverage` (domain/nutrition at 100%), `npm --prefix frontend run lint`, `npm --prefix frontend run typecheck`, `npm --prefix frontend run e2e`, `npm audit` / `dotnet list package --vulnerable`. If the local gate can't finish under memory pressure, push and let PR CI be the gate.
 - [ ] T046 Walk through the manual steps in [quickstart.md](./quickstart.md), including 360 px and a second device.
+  - 2026-12-07, automated stand-ins all pass; the owner's eyes-on pass on real devices is still open. Steps 1–7, 9, 10, 12: `calorie-goal.spec.ts` and `no-intro.spec.ts` on the desktop (1280 px) and mobile (360 px) projects. Step 8: `auth/sync-two-devices.spec.ts` "a calorie goal set on one device shows on the other" against the real backend. Step 11: export v2 unit tests. Full gate: frontend 1,123/1,123, backend 743/743, e2e 73/73 (no-backend projects), auth sync 15/15, lint and typecheck clean, `src/domain/**` coverage threshold met.
 - [X] T047 Security pass against the threat model in [plan.md](./plan.md#threat-model-principle-vii): confirm the isolation and validation tests from T007–T011 exist and pass, and that no log line contains goal values.
 
 ---
