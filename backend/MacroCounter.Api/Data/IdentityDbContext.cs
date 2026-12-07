@@ -208,6 +208,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     private const string SourceRule = "source in ('ai', 'ai-edited', 'manual')";
     private const string CategoryRule = "meal_category is null or meal_category in ('breakfast', 'lunch', 'dinner', 'snacks')";
 
+    /// <summary>
+    /// A meal holds 1–30 foods (009 FR-010). Only the array's shape is checked here; each food's bounds are SyncValidator's
+    /// (009 R10). A case, because jsonb_array_length raises on a non-array instead of returning false.
+    /// </summary>
+    private const string ItemsRule = "items is null or case when jsonb_typeof(items) = 'array' then jsonb_array_length(items) between 1 and 30 else false end";
+
     private static void MapActivityData(ModelBuilder builder)
     {
         builder.Entity<LogEntryRow>(entry =>
@@ -221,13 +227,14 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
                 t.HasCheckConstraint("ck_log_entries_macros", $"protein_g is null or carbs_g is null or fat_g is null or ({MacroRule})");
                 t.HasCheckConstraint("ck_log_entries_source", $"source is null or {SourceRule}");
                 t.HasCheckConstraint("ck_log_entries_category", CategoryRule);
-                // A live entry has all its data; a tombstone has none of it (research R16).
+                t.HasCheckConstraint("ck_log_entries_items", ItemsRule);
+                // A live entry has all its data; a tombstone has none of it (007 R16). Since 009 the food is in items.
                 t.HasCheckConstraint("ck_log_entries_live", "deleted_at is not null or (day_key is not null and logged_at is not null "
-                    + "and name is not null and quantity_amount is not null and quantity_unit is not null and kcal is not null "
-                    + "and protein_g is not null and carbs_g is not null and fat_g is not null and source is not null and version_id is not null)");
+                    + "and name is not null and items is not null and version_id is not null)");
                 t.HasCheckConstraint("ck_log_entries_tombstone", "deleted_at is null or (day_key is null and logged_at is null and name is null "
                     + "and quantity_amount is null and quantity_unit is null and kcal is null and protein_g is null and carbs_g is null "
-                    + "and fat_g is null and source is null and saved_food_id is null and meal_category is null and version_id is null)");
+                    + "and fat_g is null and source is null and saved_food_id is null and meal_category is null and version_id is null "
+                    + "and items is null)");
             });
             entry.HasKey(e => new { e.UserId, e.Id });
             entry.Property(e => e.UserId).HasColumnName("user_id");
@@ -251,6 +258,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entry.Property(e => e.MealCategory).HasColumnName("meal_category");
             entry.Property(e => e.VersionId).HasColumnName("version_id");
             entry.Property(e => e.RestoredAt).HasColumnName("restored_at");
+            entry.Property(e => e.Items).HasColumnName("items").HasColumnType("jsonb");
             entry.HasIndex(e => new { e.UserId, e.Revision }).HasDatabaseName("ix_log_entries_user_id_revision");
             entry.HasIndex(e => new { e.UserId, e.DayKey }).HasDatabaseName("ix_log_entries_user_id_day_key");
             entry.HasOne<AppUser>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -262,11 +270,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             {
                 t.HasCheckConstraint("ck_entry_versions_change_type", "change_type in ('edit', 'delete', 'restore')");
                 t.HasCheckConstraint("ck_entry_versions_name", NameRule);
-                t.HasCheckConstraint("ck_entry_versions_quantity", $"quantity_amount {QuantityRule}");
-                t.HasCheckConstraint("ck_entry_versions_unit", $"quantity_unit {UnitRule}");
-                t.HasCheckConstraint("ck_entry_versions_kcal", KcalRule);
-                t.HasCheckConstraint("ck_entry_versions_macros", MacroRule);
-                t.HasCheckConstraint("ck_entry_versions_source", SourceRule);
+                t.HasCheckConstraint("ck_entry_versions_quantity", $"quantity_amount is null or quantity_amount {QuantityRule}");
+                t.HasCheckConstraint("ck_entry_versions_unit", $"quantity_unit is null or quantity_unit {UnitRule}");
+                t.HasCheckConstraint("ck_entry_versions_kcal", $"kcal is null or {KcalRule}");
+                t.HasCheckConstraint("ck_entry_versions_macros", $"protein_g is null or carbs_g is null or fat_g is null or ({MacroRule})");
+                t.HasCheckConstraint("ck_entry_versions_source", $"source is null or {SourceRule}");
+                t.HasCheckConstraint("ck_entry_versions_items", ItemsRule);
                 t.HasCheckConstraint("ck_entry_versions_category", CategoryRule);
             });
             version.HasKey(v => new { v.UserId, v.Id });
@@ -292,6 +301,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             version.Property(v => v.SavedFoodId).HasColumnName("saved_food_id");
             version.Property(v => v.MealCategory).HasColumnName("meal_category");
             version.Property(v => v.RestoredAt).HasColumnName("restored_at");
+            version.Property(v => v.Items).HasColumnName("items").HasColumnType("jsonb");
             version.HasIndex(v => new { v.UserId, v.Revision }).HasDatabaseName("ix_entry_versions_user_id_revision");
             version.HasIndex(v => new { v.UserId, v.EntryId }).HasDatabaseName("ix_entry_versions_user_id_entry_id");
             version.HasIndex(v => v.ReplacedAt).HasDatabaseName("ix_entry_versions_replaced_at");

@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { DayKeySchema, MacrosSchema, MealCategorySchema, QuantitySchema, SourceSchema } from '../domain/types';
+import {
+  DayKeySchema,
+  MacrosSchema,
+  MealCategorySchema,
+  MealItemsSchema,
+  NameSchema,
+  QuantitySchema,
+  SourceSchema,
+} from '../domain/types';
+
+export { NameSchema };
 
 // Persisted record shapes (data-model.md). Every record carries sync-ready metadata (Principle III).
 const RecordMeta = {
@@ -9,19 +19,15 @@ const RecordMeta = {
   schemaVersion: z.number().int(),
 };
 
-export const NameSchema = z
-  .string()
-  .max(120)
-  .refine((s) => s.trim().length > 0, 'Name is required');
-
+/**
+ * An entry is a meal (feature 009, record schema v2): a name, a meal category and 1–30 foods. Its total is never stored;
+ * entryTotal computes it from the items (research R3).
+ */
 const EntryFields = {
   dayKey: DayKeySchema,
   loggedAt: z.string(),
   name: NameSchema,
-  quantity: QuantitySchema,
-  macros: MacrosSchema,
-  source: SourceSchema,
-  savedFoodId: z.string().nullable(),
+  items: MealItemsSchema,
   /** Null is "Uncategorized": entries from before categories existed (FR-022). */
   mealCategory: MealCategorySchema.nullable(),
   /** Set by the server, and only ever read here: a device never sends it (research R15). */

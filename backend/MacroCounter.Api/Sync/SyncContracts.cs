@@ -17,7 +17,42 @@ public sealed record QuantityDto(double Amount, string Unit);
 
 public sealed record MacrosDto(double Kcal, double ProteinG, double CarbsG, double FatG);
 
+/// <summary>One food inside a meal (009 data-model.md "MealItem"). It has no id: items are values replaced with their entry.</summary>
+public sealed record MealItemDto(string Name, QuantityDto Quantity, MacrosDto Macros, string Source, Guid? SavedFoodId);
+
+/// <summary>An entry, record schema v2 (009): a meal whose foods are <see cref="Items"/>, 1–30 in display order.</summary>
 public sealed record LogEntryDto(
+    Guid Id,
+    Guid VersionId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int SchemaVersion,
+    DateOnly DayKey,
+    DateTimeOffset LoggedAt,
+    string Name,
+    string? MealCategory,
+    IReadOnlyList<MealItemDto> Items);
+
+/// <summary>A replaced state of an entry, schema v2. <see cref="Id"/> is that state's version id (007 R14).</summary>
+public sealed record EntryVersionDto(
+    Guid Id,
+    Guid EntryId,
+    string ChangeType,
+    DateTimeOffset ReplacedAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int SchemaVersion,
+    DateOnly DayKey,
+    DateTimeOffset LoggedAt,
+    string Name,
+    string? MealCategory,
+    IReadOnlyList<MealItemDto> Items);
+
+/// <summary>
+/// An entry as the previous app version still pushes it (schema v1). Read only to be converted: it becomes the one-item
+/// meal the device's IndexedDB v4 upgrade makes (009 research R2, vectors/meal-conversion.json).
+/// </summary>
+public sealed record LogEntryV1Dto(
     Guid Id,
     Guid VersionId,
     DateTimeOffset CreatedAt,
@@ -30,10 +65,14 @@ public sealed record LogEntryDto(
     MacrosDto Macros,
     string Source,
     Guid? SavedFoodId,
-    string? MealCategory);
+    string? MealCategory)
+{
+    public LogEntryDto ToV2() => new(Id, VersionId, CreatedAt, UpdatedAt, SyncValidator.EntrySchemaVersion, DayKey, LoggedAt, Name,
+        MealCategory, [new MealItemDto(Name, Quantity, Macros, Source, SavedFoodId)]);
+}
 
-/// <summary>A replaced state of an entry. <see cref="Id"/> is that state's version id (R14).</summary>
-public sealed record EntryVersionDto(
+/// <summary>A version as the previous app version still pushes it (schema v1), read only to be converted.</summary>
+public sealed record EntryVersionV1Dto(
     Guid Id,
     Guid EntryId,
     string ChangeType,
@@ -48,7 +87,11 @@ public sealed record EntryVersionDto(
     MacrosDto Macros,
     string Source,
     Guid? SavedFoodId,
-    string? MealCategory);
+    string? MealCategory)
+{
+    public EntryVersionDto ToV2() => new(Id, EntryId, ChangeType, ReplacedAt, CreatedAt, UpdatedAt, SyncValidator.EntrySchemaVersion,
+        DayKey, LoggedAt, Name, MealCategory, [new MealItemDto(Name, Quantity, Macros, Source, SavedFoodId)]);
+}
 
 public sealed record SavedFoodDto(
     Guid Id,
@@ -94,7 +137,7 @@ public sealed record PullResponse(IReadOnlyList<object> Changes, long Cursor, bo
 
 public sealed record SyncStateResponse(bool NoticeAcknowledged, long Revision);
 
-/// <summary>A pulled entry: what was pushed, plus the server-assigned restore time (R15).</summary>
+/// <summary>A pulled entry, always schema v2: what was pushed, plus the server-assigned restore time (007 R15).</summary>
 public sealed record PulledEntry(
     Guid Id,
     Guid VersionId,
@@ -104,14 +147,11 @@ public sealed record PulledEntry(
     DateOnly DayKey,
     DateTimeOffset LoggedAt,
     string Name,
-    QuantityDto Quantity,
-    MacrosDto Macros,
-    string Source,
-    Guid? SavedFoodId,
     string? MealCategory,
+    IReadOnlyList<MealItemDto> Items,
     DateTimeOffset? RestoredAt);
 
-/// <summary>A pulled version: the pushed shape, plus the server-assigned restore time.</summary>
+/// <summary>A pulled version, always schema v2: the pushed shape, plus the server-assigned restore time.</summary>
 public sealed record PulledVersion(
     Guid Id,
     Guid EntryId,
@@ -123,11 +163,8 @@ public sealed record PulledVersion(
     DateOnly DayKey,
     DateTimeOffset LoggedAt,
     string Name,
-    QuantityDto Quantity,
-    MacrosDto Macros,
-    string Source,
-    Guid? SavedFoodId,
     string? MealCategory,
+    IReadOnlyList<MealItemDto> Items,
     DateTimeOffset? RestoredAt);
 
 /// <summary>JSON rules for sync bodies: strict like <see cref="StrictJson"/>, with every field required.</summary>

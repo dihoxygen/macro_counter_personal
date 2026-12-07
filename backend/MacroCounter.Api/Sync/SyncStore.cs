@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using MacroCounter.Api.Audit;
 using Npgsql;
 
@@ -100,16 +101,19 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         return new PushOutcome(new PushResponse(push.Revision, [.. push.Results.OrderBy(r => r.Key).Select(r => r.Value)]), []);
     }
 
-    private sealed record EntryData(
-        DateOnly DayKey, DateTimeOffset LoggedAt, string Name, double Amount, string Unit, double Kcal, double ProteinG,
-        double CarbsG, double FatG, string Source, Guid? SavedFoodId, string? MealCategory)
+    /// <summary>A meal's data (009). Its foods are always written and read as a whole, as one jsonb value.</summary>
+    private sealed record EntryData(DateOnly DayKey, DateTimeOffset LoggedAt, string Name, string? MealCategory, IReadOnlyList<MealItemDto> Items)
     {
-        public static EntryData From(LogEntryDto e) => new(e.DayKey, e.LoggedAt, e.Name, e.Quantity.Amount, e.Quantity.Unit,
-            e.Macros.Kcal, e.Macros.ProteinG, e.Macros.CarbsG, e.Macros.FatG, e.Source, e.SavedFoodId, e.MealCategory);
+        public static EntryData From(LogEntryDto e) => new(e.DayKey, e.LoggedAt, e.Name, e.MealCategory, e.Items);
 
-        public static EntryData From(EntryVersionDto v) => new(v.DayKey, v.LoggedAt, v.Name, v.Quantity.Amount, v.Quantity.Unit,
-            v.Macros.Kcal, v.Macros.ProteinG, v.Macros.CarbsG, v.Macros.FatG, v.Source, v.SavedFoodId, v.MealCategory);
+        public static EntryData From(EntryVersionDto v) => new(v.DayKey, v.LoggedAt, v.Name, v.MealCategory, v.Items);
+
+        /// <summary>Serialized from validated DTOs and sent as one parameter, never concatenated into SQL.</summary>
+        public string ItemsJson => JsonSerializer.Serialize(Items, SyncJson.Options);
     }
+
+    private static IReadOnlyList<MealItemDto> ReadItems(NpgsqlDataReader r, int column) =>
+        JsonSerializer.Deserialize<List<MealItemDto>>(r.GetString(column), SyncJson.Options)!;
 
     /// <summary>A row of log_entries. <see cref="Data"/> is null on a tombstone.</summary>
     private sealed record StoredEntry(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset EffectiveAt, int SchemaVersion,
@@ -154,8 +158,16 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         // ---- Entries ----
 
         private const string EntryColumns = """
-            id, created_at, effective_at, schema_version, deleted_at, day_key, logged_at, name, quantity_amount, quantity_unit,
-            kcal, protein_g, carbs_g, fat_g, source, saved_food_id, meal_category, version_id, restored_at
+            id, created_at, effective_at, schema_version, deleted_at, day_key, logged_at, name, meal_category, version_id, restored_at, items
+            """;
+
+        /// <summary>
+        /// The single-food columns the previous app version used. Every write clears them: a non-null kcal is how the
+        /// expand-window trigger knows the previous version wrote a row (009 research R4).
+        /// </summary>
+        private const string ClearLegacyColumns = """
+            quantity_amount = null, quantity_unit = null, kcal = null, protein_g = null, carbs_g = null, fat_g = null,
+            source = null, saved_food_id = null
             """;
 
         private async Task<StoredEntry?> LoadEntryAsync(Guid id)
@@ -170,16 +182,15 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         {
             var deletedAt = r.IsDBNull(4) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(4);
             var data = deletedAt is not null ? null : new EntryData(r.GetFieldValue<DateOnly>(5), r.GetFieldValue<DateTimeOffset>(6),
-                r.GetString(7), r.GetDouble(8), r.GetString(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12), r.GetDouble(13),
-                r.GetString(14), r.IsDBNull(15) ? null : r.GetGuid(15), r.IsDBNull(16) ? null : r.GetString(16));
+                r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), ReadItems(r, 11));
             return new StoredEntry(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetInt32(3),
-                deletedAt, data, r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetFieldValue<DateTimeOffset>(18));
+                deletedAt, data, r.IsDBNull(9) ? null : r.GetGuid(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10));
         }
 
         private async Task<string?> UpsertEntryAsync(int index, LogEntryDto entry, bool restore)
         {
             var effective = Correct(entry.UpdatedAt);
-            var data = EntryData.From(entry) with { SavedFoodId = await CanonicalFoodIdAsync(entry.SavedFoodId) };
+            var data = EntryData.From(entry) with { Items = await CanonicalItemsAsync(entry.Items) };
             var stored = await LoadEntryAsync(entry.Id);
 
             if (stored is null)
@@ -245,19 +256,19 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         {
             object?[] values =
             [
-                userId, id, createdAt, effective, schemaVersion, NextRevision(), data.DayKey, data.LoggedAt, data.Name, data.Amount, data.Unit,
-                data.Kcal, data.ProteinG, data.CarbsG, data.FatG, data.Source, data.SavedFoodId, data.MealCategory, versionId, restoredAt,
+                userId, id, createdAt, effective, schemaVersion, NextRevision(), data.DayKey, data.LoggedAt, data.Name, data.MealCategory,
+                versionId, restoredAt, data.ItemsJson,
             ];
             await ExecuteAsync(insert
                 ? """
                   insert into macro_data.log_entries (user_id, id, created_at, effective_at, schema_version, revision, day_key, logged_at,
-                      name, quantity_amount, quantity_unit, kcal, protein_g, carbs_g, fat_g, source, saved_food_id, meal_category, version_id, restored_at)
-                  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+                      name, meal_category, version_id, restored_at, items)
+                  values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
                   """
-                : """
+                : $$"""
                   update macro_data.log_entries set created_at = $3, effective_at = $4, schema_version = $5, revision = $6, deleted_at = null,
-                      day_key = $7, logged_at = $8, name = $9, quantity_amount = $10, quantity_unit = $11, kcal = $12, protein_g = $13,
-                      carbs_g = $14, fat_g = $15, source = $16, saved_food_id = $17, meal_category = $18, version_id = $19, restored_at = $20
+                      day_key = $7, logged_at = $8, name = $9, meal_category = $10, version_id = $11, restored_at = $12, items = $13::jsonb,
+                      {{ClearLegacyColumns}}
                   where user_id = $1 and id = $2
                   """, values);
         }
@@ -270,7 +281,7 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
                 await ExecuteAsync("""
                     insert into macro_data.log_entries (user_id, id, created_at, effective_at, schema_version, revision, deleted_at)
                     values ($1, $2, $3, $3, $4, $5, $3)
-                    """, userId, id, effective, SyncValidator.KnownSchemaVersion, NextRevision());
+                    """, userId, id, effective, SyncValidator.EntrySchemaVersion, NextRevision());
                 return Applied;
             }
             if (stored.Data is not { } live) return Applied;
@@ -284,10 +295,9 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
 
             await KeepStoredAsVersionAsync(stored, live, "delete", effective);
             // The food data now lives only in the version, so the 90-day purge removes all of it (R16).
-            await ExecuteAsync("""
+            await ExecuteAsync($$"""
                 update macro_data.log_entries set deleted_at = $3, effective_at = $3, revision = $4, day_key = null, logged_at = null,
-                    name = null, quantity_amount = null, quantity_unit = null, kcal = null, protein_g = null, carbs_g = null, fat_g = null,
-                    source = null, saved_food_id = null, meal_category = null, version_id = null
+                    name = null, meal_category = null, version_id = null, items = null, {{ClearLegacyColumns}}
                 where user_id = $1 and id = $2
                 """, userId, id, effective, NextRevision());
             return Applied;
@@ -308,7 +318,7 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
                 return Applied;
             }
 
-            var data = EntryData.From(version) with { SavedFoodId = await CanonicalFoodIdAsync(version.SavedFoodId) };
+            var data = EntryData.From(version) with { Items = await CanonicalItemsAsync(version.Items) };
             await InsertVersionRowAsync(version.Id, version.EntryId, version.ChangeType, replacedAt, version.CreatedAt,
                 Correct(version.UpdatedAt), version.SchemaVersion, data, restoredAt: null);
             return Applied;
@@ -320,13 +330,11 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         {
             var inserted = await ExecuteAsync("""
                 insert into macro_data.entry_versions (user_id, id, entry_id, change_type, replaced_at, created_at, effective_at, schema_version,
-                    revision, day_key, logged_at, name, quantity_amount, quantity_unit, kcal, protein_g, carbs_g, fat_g, source,
-                    saved_food_id, meal_category, restored_at)
-                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+                    revision, day_key, logged_at, name, meal_category, restored_at, items)
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
                 on conflict (user_id, id) do nothing
                 """, userId, id, entryId, changeType, replacedAt, createdAt, effectiveAt, schemaVersion, Revision + 1, data.DayKey, data.LoggedAt,
-                data.Name, data.Amount, data.Unit, data.Kcal, data.ProteinG, data.CarbsG, data.FatG, data.Source, data.SavedFoodId,
-                data.MealCategory, restoredAt);
+                data.Name, data.MealCategory, restoredAt, data.ItemsJson);
             if (inserted > 0) NextRevision();
         }
 
@@ -350,6 +358,14 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         private async Task<Guid?> CanonicalFoodIdAsync(Guid? id) => id is null
             ? null
             : await ScalarGuidAsync("select canonical_id from macro_data.saved_food_aliases where user_id = $1 and alias_id = $2", userId, id.Value) ?? id;
+
+        /// <summary>The alias rewrite, for each food of a meal (009 data-model.md "MealItem").</summary>
+        private async Task<IReadOnlyList<MealItemDto>> CanonicalItemsAsync(IReadOnlyList<MealItemDto> items)
+        {
+            var canonical = new List<MealItemDto>(items.Count);
+            foreach (var item in items) canonical.Add(item with { SavedFoodId = await CanonicalFoodIdAsync(item.SavedFoodId) });
+            return canonical;
+        }
 
         /// <summary>The row a food or goal change belongs to: a known alias's target, or the natural key's owner, recorded as a new alias (R4).</summary>
         private async Task<Guid?> MergeTargetAsync(string table, string aliasTable, Guid id, string naturalKeyQuery, params object?[] naturalKey)
@@ -488,32 +504,28 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
         }
 
         await ReadAsync("""
-            revision, id, created_at, effective_at, schema_version, deleted_at, day_key, logged_at, name, quantity_amount, quantity_unit,
-            kcal, protein_g, carbs_g, fat_g, source, saved_food_id, meal_category, version_id, restored_at
+            revision, id, created_at, effective_at, schema_version, deleted_at, day_key, logged_at, name, meal_category, version_id,
+            restored_at, items
             """, "log_entries", r =>
         {
             var revision = r.GetInt64(0);
             return !r.IsDBNull(5)
                 ? (revision, new PulledDeletion("entry", revision, r.GetGuid(1)))
-                : (revision, new PulledRecord("entry", revision, new PulledEntry(r.GetGuid(1), r.GetGuid(18), r.GetFieldValue<DateTimeOffset>(2),
+                : (revision, new PulledRecord("entry", revision, new PulledEntry(r.GetGuid(1), r.GetGuid(10), r.GetFieldValue<DateTimeOffset>(2),
                     r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetFieldValue<DateOnly>(6), r.GetFieldValue<DateTimeOffset>(7), r.GetString(8),
-                    new QuantityDto(r.GetDouble(9), r.GetString(10)), new MacrosDto(r.GetDouble(11), r.GetDouble(12), r.GetDouble(13), r.GetDouble(14)),
-                    r.GetString(15), r.IsDBNull(16) ? null : r.GetGuid(16), r.IsDBNull(17) ? null : r.GetString(17),
-                    r.IsDBNull(19) ? null : r.GetFieldValue<DateTimeOffset>(19))));
+                    r.IsDBNull(9) ? null : r.GetString(9), ReadItems(r, 12), r.IsDBNull(11) ? null : r.GetFieldValue<DateTimeOffset>(11))));
         });
 
         await ReadAsync("""
             revision, id, entry_id, change_type, replaced_at, created_at, effective_at, schema_version, day_key, logged_at, name,
-            quantity_amount, quantity_unit, kcal, protein_g, carbs_g, fat_g, source, saved_food_id, meal_category, restored_at
+            meal_category, restored_at, items
             """, "entry_versions", r =>
         {
             var revision = r.GetInt64(0);
             return (revision, new PulledRecord("version", revision, new PulledVersion(r.GetGuid(1), r.GetGuid(2), r.GetString(3),
                 r.GetFieldValue<DateTimeOffset>(4), r.GetFieldValue<DateTimeOffset>(5), r.GetFieldValue<DateTimeOffset>(6), r.GetInt32(7),
-                r.GetFieldValue<DateOnly>(8), r.GetFieldValue<DateTimeOffset>(9), r.GetString(10), new QuantityDto(r.GetDouble(11), r.GetString(12)),
-                new MacrosDto(r.GetDouble(13), r.GetDouble(14), r.GetDouble(15), r.GetDouble(16)), r.GetString(17),
-                r.IsDBNull(18) ? null : r.GetGuid(18), r.IsDBNull(19) ? null : r.GetString(19),
-                r.IsDBNull(20) ? null : r.GetFieldValue<DateTimeOffset>(20))));
+                r.GetFieldValue<DateOnly>(8), r.GetFieldValue<DateTimeOffset>(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11),
+                ReadItems(r, 13), r.IsDBNull(12) ? null : r.GetFieldValue<DateTimeOffset>(12))));
         });
 
         await ReadAsync("""

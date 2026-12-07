@@ -34,7 +34,7 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
     private Task<double> AmountFor(ActiveUser user, Guid id) => Sql.Scalar<double>(db.AdminConnectionString,
-        "select quantity_amount from macro_data.log_entries where user_id = @u and id = @i", ("u", user.Id), ("i", id));
+        "select (items->0->'quantity'->>'amount')::float8 from macro_data.log_entries where user_id = @u and id = @i", ("u", user.Id), ("i", id));
 
     [Fact]
     public async Task Upserting_with_another_users_id_makes_your_own_row()
@@ -112,8 +112,8 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
 
         await _x.PushAsync(Now, Insert(state, Version(state, entry, Now, Now, amount: 999)));
 
-        Assert.Equal(100, (await _y.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").GetProperty("quantity").GetProperty("amount").GetDouble());
-        Assert.Equal(999, (await _x.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(100, (await _y.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(999, (await _x.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
     }
 
     [Fact]

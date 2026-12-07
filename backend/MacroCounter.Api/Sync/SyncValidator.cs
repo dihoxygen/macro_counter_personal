@@ -18,7 +18,15 @@ public sealed record SyncValidation(IReadOnlyList<ValidChange> Changes, IReadOnl
 public static class SyncValidator
 {
     public const int MaxChanges = 200;
+
+    /// <summary>Foods, goals and calorie goals.</summary>
     public const int KnownSchemaVersion = 1;
+
+    /// <summary>Entries and versions are meals since feature 009. A v1 push from a stale tab is still accepted, then converted.</summary>
+    public const int EntrySchemaVersion = 2;
+
+    private const int LegacyEntrySchemaVersion = 1;
+    private const int MaxItems = 30;
 
     private const double MaxQuantity = 100_000;
     private const double MaxKcal = 100_000;
@@ -47,23 +55,29 @@ public static class SyncValidator
     private static (object? Record, string? Reason) Check(SyncChange change) => (change.Type, change.Op) switch
     {
         ("entry", "delete") => change.DeletedAt is null ? (null, InvalidRecord) : (null, null),
-        ("entry", "upsert" or "restore") => Read<LogEntryDto>(change, e => e.Id, IsValid),
-        ("food", "upsert") => Read<SavedFoodDto>(change, f => f.Id, IsValid),
-        ("goal", "upsert") => Read<ProteinGoalDto>(change, g => g.Id, IsValid),
-        ("calorieGoal", "upsert") => Read<CalorieGoalDto>(change, g => g.Id, IsValid),
-        ("version", "insert") => Read<EntryVersionDto>(change, v => v.Id, IsValid),
+        ("entry", "upsert" or "restore") => SchemaVersionOf(change) == LegacyEntrySchemaVersion
+            ? Read<LogEntryV1Dto>(change, e => e.Id, IsValid, LegacyEntrySchemaVersion, e => e.ToV2())
+            : Read<LogEntryDto>(change, e => e.Id, IsValid, EntrySchemaVersion),
+        ("food", "upsert") => Read<SavedFoodDto>(change, f => f.Id, IsValid, KnownSchemaVersion),
+        ("goal", "upsert") => Read<ProteinGoalDto>(change, g => g.Id, IsValid, KnownSchemaVersion),
+        ("calorieGoal", "upsert") => Read<CalorieGoalDto>(change, g => g.Id, IsValid, KnownSchemaVersion),
+        ("version", "insert") => SchemaVersionOf(change) == LegacyEntrySchemaVersion
+            ? Read<EntryVersionV1Dto>(change, v => v.Id, IsValid, LegacyEntrySchemaVersion, v => v.ToV2())
+            : Read<EntryVersionDto>(change, v => v.Id, IsValid, EntrySchemaVersion),
         _ => (null, InvalidRecord),
     };
 
-    private static (object? Record, string? Reason) Read<T>(SyncChange change, Func<T, Guid> id, Func<T, bool> isValid)
+    private static int? SchemaVersionOf(SyncChange change) =>
+        change.Record is { ValueKind: JsonValueKind.Object } json && json.TryGetProperty("schemaVersion", out var version)
+            && version.TryGetInt32(out var number) ? number : null;
+
+    /// <summary>Reads one record of a known schema version and checks it; <paramref name="convert"/> turns a legacy shape into today's.</summary>
+    private static (object? Record, string? Reason) Read<T>(SyncChange change, Func<T, Guid> id, Func<T, bool> isValid,
+        int schemaVersion, Func<T, object>? convert = null)
         where T : class
     {
         if (change.Record is not { ValueKind: JsonValueKind.Object } json) return (null, InvalidRecord);
-        if (json.TryGetProperty("schemaVersion", out var version)
-            && version.TryGetInt32(out var number) && number != KnownSchemaVersion)
-        {
-            return (null, UnknownSchemaVersion);
-        }
+        if (SchemaVersionOf(change) is { } number && number != schemaVersion) return (null, UnknownSchemaVersion);
 
         T? record;
         try
@@ -74,15 +88,30 @@ public static class SyncValidator
         {
             return (null, InvalidRecord);
         }
-        return record is not null && id(record) == change.Id && isValid(record) ? (record, null) : (null, InvalidRecord);
+        return record is not null && id(record) == change.Id && isValid(record)
+            ? (convert is null ? record : convert(record), null)
+            : (null, InvalidRecord);
     }
 
-    private static bool IsValid(LogEntryDto e) =>
-        IsName(e.Name) && IsQuantity(e.Quantity) && IsMacros(e.Macros) && IsSource(e.Source) && IsCategory(e.MealCategory);
+    private static bool IsValid(LogEntryDto e) => IsName(e.Name) && IsCategory(e.MealCategory) && IsItems(e.Items);
 
     private static bool IsValid(EntryVersionDto v) =>
+        IsName(v.Name) && IsCategory(v.MealCategory) && IsItems(v.Items) && IsChangeType(v.ChangeType);
+
+    private static bool IsValid(LogEntryV1Dto e) =>
+        IsName(e.Name) && IsQuantity(e.Quantity) && IsMacros(e.Macros) && IsSource(e.Source) && IsCategory(e.MealCategory);
+
+    private static bool IsValid(EntryVersionV1Dto v) =>
         IsName(v.Name) && IsQuantity(v.Quantity) && IsMacros(v.Macros) && IsSource(v.Source) && IsCategory(v.MealCategory)
-        && v.ChangeType is "edit" or "delete" or "restore";
+        && IsChangeType(v.ChangeType);
+
+    private static bool IsChangeType(string changeType) => changeType is "edit" or "delete" or "restore";
+
+    /// <summary>A meal holds 1–30 foods, each within the bounds a single-food entry had (009 FR-010, research R10).</summary>
+    private static bool IsItems(IReadOnlyList<MealItemDto> items) =>
+        items.Count is >= 1 and <= MaxItems && items.All(i => i is not null && IsItem(i));
+
+    private static bool IsItem(MealItemDto i) => IsName(i.Name) && IsQuantity(i.Quantity) && IsMacros(i.Macros) && IsSource(i.Source);
 
     private static bool IsValid(SavedFoodDto f) =>
         IsName(f.Name) && IsQuantity(f.ReferenceQuantity) && IsMacros(f.Macros) && IsSource(f.Source);

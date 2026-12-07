@@ -177,8 +177,8 @@ public class SyncMergeTests(PostgresFixture db) : IAsyncLifetime
             Upsert("entry", entry, Entry(entry, Now, savedFoodId: _second)),
             Insert(state, Version(state, Guid.NewGuid(), Now, Now, savedFoodId: _second)));
 
-        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString, "select saved_food_id from macro_data.log_entries where id = @i", ("i", entry)));
-        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString, "select saved_food_id from macro_data.entry_versions where id = @i", ("i", state)));
+        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString, "select (items->0->>'savedFoodId')::uuid from macro_data.log_entries where id = @i", ("i", entry)));
+        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString, "select (items->0->>'savedFoodId')::uuid from macro_data.entry_versions where id = @i", ("i", state)));
     }
 
     [Fact]
@@ -189,6 +189,6 @@ public class SyncMergeTests(PostgresFixture db) : IAsyncLifetime
 
         await _client.PushAsync(Now, Upsert("entry", entry, Entry(entry, Now, savedFoodId: unknown)));
 
-        Assert.Equal(unknown, await Sql.Scalar<Guid>(db.AdminConnectionString, "select saved_food_id from macro_data.log_entries where id = @i", ("i", entry)));
+        Assert.Equal(unknown, await Sql.Scalar<Guid>(db.AdminConnectionString, "select (items->0->>'savedFoodId')::uuid from macro_data.log_entries where id = @i", ("i", entry)));
     }
 }

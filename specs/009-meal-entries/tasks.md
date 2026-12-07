@@ -48,14 +48,14 @@ every story, so it ships in Foundational. Each story then adds its own behaviour
 
 **Purpose**: Start from the right base and extend the shared vectors both test suites read
 
-- [ ] T001 Base this branch on feature 008. If PR #10 is merged, rebase `worktree-009-meal-entries` onto `origin/master`. Otherwise rebase onto `origin/claude/calorie-goal-progress-bar-f4cfa0`, and rebase again onto `master` once #10 merges. Confirm that `frontend/src/data/db.ts` has `SCHEMA_VERSION = 3`, that `frontend/src/data/exportData.ts` has `FORMAT_VERSION = 2`, and that `backend/MacroCounter.Api/Data/Migrations/20261120200910_CalorieGoals.cs` exists. Stop and ask the owner if any of those differ
-- [ ] T002 [P] Add meal cases to `backend/MacroCounter.Api.Tests/Sync/vectors/bounds.json` for types `entry` and `version`, each `{ type, record, valid, reason? }`:
+- [X] T001 Base this branch on feature 008. If PR #10 is merged, rebase `worktree-009-meal-entries` onto `origin/master`. Otherwise rebase onto `origin/claude/calorie-goal-progress-bar-f4cfa0`, and rebase again onto `master` once #10 merges. Confirm that `frontend/src/data/db.ts` has `SCHEMA_VERSION = 3`, that `frontend/src/data/exportData.ts` has `FORMAT_VERSION = 2`, and that `backend/MacroCounter.Api/Data/Migrations/20261120200910_CalorieGoals.cs` exists. Stop and ask the owner if any of those differ
+- [X] T002 [P] Add meal cases to `backend/MacroCounter.Api.Tests/Sync/vectors/bounds.json` for types `entry` and `version`, each `{ type, record, valid, reason? }`:
   - Valid v2: 1 item, 2 items, and 30 items (`"items: 1–30 items, in display order"`).
   - Invalid (`invalid_record`): 0 items, 31 items, an item with an extra key (`additionalProperties: false`), a top-level `macros` or `quantity` on a v2 entry, a missing meal `name`, a meal name of 121 chars ("1–120 chars after trim"), and an item breaking each bound: name "1–120 chars after trim", amount "0–100 000, finite", unit "`g` | `ml` | `serving`", `kcal` "≤ 100 000", other macros "≤ 10 000", `source` "`ai` | `ai-edited` | `manual`", `savedFoodId` "uuid | null".
   - Invalid (`unknown_schema_version`): an entry with `schemaVersion: 3`.
   - Also add cases showing that `food`, `goal` and `calorieGoal` still require `schemaVersion: 1`.
-- [ ] T003 [P] Create `backend/MacroCounter.Api.Tests/Sync/vectors/meal-conversion.json`: pairs `{ v1, v2 }` for entries and versions. In each, the v1 record's `name, quantity, macros, source, savedFoodId` become `items: [{ name, quantity, macros, source, savedFoodId }]` with `schemaVersion: 2`, and `id, versionId, createdAt, updatedAt, dayKey, loggedAt, mealCategory` stay unchanged (research R4). Include a null `savedFoodId`, a null `mealCategory` (Uncategorized), and full-precision decimals such as `kcal: 153.37`
-- [ ] T004 [P] Expose the new vector file to frontend tests in `frontend/tests/unit/sync/syncVectors.ts` (same pattern as `bounds.json`)
+- [X] T003 [P] Create `backend/MacroCounter.Api.Tests/Sync/vectors/meal-conversion.json`: pairs `{ v1, v2 }` for entries and versions. In each, the v1 record's `name, quantity, macros, source, savedFoodId` become `items: [{ name, quantity, macros, source, savedFoodId }]` with `schemaVersion: 2`, and `id, versionId, createdAt, updatedAt, dayKey, loggedAt, mealCategory` stay unchanged (research R4). Include a null `savedFoodId`, a null `mealCategory` (Uncategorized), and full-precision decimals such as `kcal: 153.37`
+- [X] T004 [P] Expose the new vector file to frontend tests in `frontend/tests/unit/sync/syncVectors.ts` (same pattern as `bounds.json`)
 
 ---
 
@@ -69,24 +69,24 @@ depends on this. When the phase is done, the app behaves exactly as today, but e
 
 ### Tests for Foundational (write first, see them fail)
 
-- [ ] T005 [P] Migration tests in `backend/MacroCounter.Api.Tests/Database/MealEntriesMigrationTests.cs`, against real PostgreSQL:
+- [X] T005 [P] Migration tests in `backend/MacroCounter.Api.Tests/Database/MealEntriesMigrationTests.cs`, against real PostgreSQL:
   - (a) After Up, `log_entries` and `entry_versions` have `items jsonb`. Every seeded live row and version has `items` equal to the one-item array built from its old columns, with `schema_version = 2`, and `revision` and `effective_at` unchanged.
   - (b) Tombstones keep `items` null.
   - (c) The check accepts `jsonb_typeof(items) = 'array' and jsonb_array_length(items) between 1 and 30` and rejects 0, 31 or a non-array. A live row without `items` is rejected.
   - (d) **Expand window**: the previous version's insert and update SQL (copy it from `SyncStore` at the base commit into the test), run against the migrated schema, stores a row whose `items` the trigger built.
   - (e) Down raises when any row has `jsonb_array_length(items) > 1`. With only one-item rows, Down restores the old columns from `items->0` and drops `items` and the trigger.
   - (f) Grants are unchanged: no `delete` on `macro_data`, and `entry_versions` stays select and insert only.
-- [ ] T006 [P] Validator tests in `backend/MacroCounter.Api.Tests/Sync/SyncValidatorTests.cs`: drive every case in `bounds.json` (T002) through `SyncValidator`, and check that a whole request is rejected if any one change fails (indexed `invalid_record`). A v1 entry or version passes and comes out converted exactly as `meal-conversion.json` (T003) says
-- [ ] T007 [P] Push and pull tests in `backend/MacroCounter.Api.Tests/Sync/SyncPushTests.cs` and `SyncPullTests.cs`:
+- [X] T006 [P] Validator tests in `backend/MacroCounter.Api.Tests/Sync/SyncValidatorTests.cs`: drive every case in `bounds.json` (T002) through `SyncValidator`, and check that a whole request is rejected if any one change fails (indexed `invalid_record`). A v1 entry or version passes and comes out converted exactly as `meal-conversion.json` (T003) says
+- [X] T007 [P] Push and pull tests in `backend/MacroCounter.Api.Tests/Sync/SyncPushTests.cs` and `SyncPullTests.cs`:
   - A v2 meal round-trips with items in order and full-precision values.
   - A v1 push is stored as a one-item meal and pulled back as v2.
   - Pull never returns v1 entries or versions.
   - Each item's `savedFoodId` that names a saved-food alias is rewritten to the canonical ID (007 R4).
   - A delete scrubs `items` to null on the tombstone.
-- [ ] T008 [P] Conflict and history tests in `backend/MacroCounter.Api.Tests/Sync/SyncConflictTests.cs` and `SyncHistoryTests.cs`:
+- [X] T008 [P] Conflict and history tests in `backend/MacroCounter.Api.Tests/Sync/SyncConflictTests.cs` and `SyncHistoryTests.cs`:
   - Two devices edit different items of the same meal. The later corrected edit wins **whole** (no mixed items), and the loser is kept as an `edit` version with its items.
   - Restore brings back the whole meal (007 R15 table unchanged).
-- [ ] T009 [P] Sentinel scan in `backend/MacroCounter.Api.Tests/Audit/SecretScanTests.cs` (the existing sentinel scan): seed the sentinel food name **inside an item** of a pushed meal, including a rejected push, and assert it appears in no log line, problem body or audit row
+- [X] T009 [P] Sentinel scan in `backend/MacroCounter.Api.Tests/Audit/SecretScanTests.cs` (the existing sentinel scan): seed the sentinel food name **inside an item** of a pushed meal, including a rejected push, and assert it appears in no log line, problem body or audit row
 - [ ] T010 [P] Device record and bounds tests in `frontend/tests/unit/data/syncBounds.test.ts` and `frontend/tests/unit/domain/types.test.ts`: every `bounds.json` case gives the same result on the device as on the server, and `MealItemSchema` and `LogEntrySchema` (v2) reject an empty `items`, 31 items or an extra item key
 - [ ] T011 [P] IndexedDB migration tests in `frontend/tests/unit/data/schemaV4.test.ts`: open a v3 database seeded with entries, versions, outbox items and a quarantined entry, then upgrade to v4. Check:
   - Every entry and version matches `meal-conversion.json`.
@@ -112,26 +112,26 @@ depends on this. When the phase is done, the app behaves exactly as today, but e
 
 ### Implementation for Foundational
 
-- [ ] T017 Add the EF migration `backend/MacroCounter.Api/Data/Migrations/<ts>_MealEntries.cs` (its timestamp must sort after `20261120200910_CalorieGoals`), following data-model.md "Migration `<ts>_MealEntries`" steps 1–5:
+- [X] T017 Add the EF migration `backend/MacroCounter.Api/Data/Migrations/<ts>_MealEntries.cs` (its timestamp must sort after `20261120200910_CalorieGoals`), following data-model.md "Migration `<ts>_MealEntries`" steps 1–5:
   - Add `items jsonb null` to both tables, back-fill with `jsonb_build_array(jsonb_build_object(...))` and set `schema_version = 2` without touching `revision` or `effective_at`.
   - Make the 8 old columns nullable. Replace the live-row check (when `deleted_at is null`, require `name`, `day_key`, `logged_at`, `items` and `version_id`), and add `jsonb_typeof(items) = 'array' and jsonb_array_length(items) between 1 and 30`. `entry_versions` requires `items`.
   - Add trigger function `macro_data.entry_items_from_legacy()` (`before insert or update`; when `items` is null and `name` and `kcal` are set, build `items` and set `schema_version = 2`).
   - The Down migration raises if any row has more than one item.
 
   Update `ActivityRecords.cs` and the model snapshot. Makes T005 pass
-- [ ] T018 Update `backend/MacroCounter.Api/Sync/SyncContracts.cs`: add `MealItemDto(Name, Quantity, Macros, Source, SavedFoodId)`. `LogEntryDto` and `EntryVersionDto` become v2 (`Items` list, no top-level quantity, macros, source or saved-food ID). Keep v1 input DTOs for conversion only. `PulledEntry` emits v2
-- [ ] T019 Update `backend/MacroCounter.Api/Sync/SyncValidator.cs`:
+- [X] T018 Update `backend/MacroCounter.Api/Sync/SyncContracts.cs`: add `MealItemDto(Name, Quantity, Macros, Source, SavedFoodId)`. `LogEntryDto` and `EntryVersionDto` become v2 (`Items` list, no top-level quantity, macros, source or saved-food ID). Keep v1 input DTOs for conversion only. `PulledEntry` emits v2
+- [X] T019 Update `backend/MacroCounter.Api/Sync/SyncValidator.cs`:
   - Known schema version per type: entry and version `2` (and `1` accepted, then converted per `meal-conversion.json`); food, goal and calorieGoal `1`.
   - Items "1–30". Each item checked with the existing `IsName`, `IsQuantity`, macro range and source checks. The meal `name` is checked with `IsName`.
   - Reason codes only. Makes T006 pass.
-- [ ] T020 Update `backend/MacroCounter.Api/Sync/SyncStore.cs`:
+- [X] T020 Update `backend/MacroCounter.Api/Sync/SyncStore.cs`:
   - Upserts, restores and version inserts write `items` as **one jsonb parameter**, serialized from the validated DTO and never concatenated. They no longer read or write the old columns.
   - The per-item alias rewrite of `savedFoodId` runs before serializing.
   - Pull reads `items` into v2 DTOs.
   - The tombstone update nulls `items`.
 
   Makes T007 and T008 pass
-- [ ] T021 Confirm that `Sync/SyncEndpoints.cs` and logging never serialize request bodies, and make T009 pass (expected: no code change, beyond any logging found)
+- [X] T021 Confirm that `Sync/SyncEndpoints.cs` and logging never serialize request bodies, and make T009 pass (expected: no code change, beyond any logging found)
 - [ ] T022 [P] Add `MealItemSchema` (strict: `name`, `quantity`, `macros`, `source`, `savedFoodId`) to `frontend/src/domain/types.ts`, and change `frontend/src/data/records.ts` to entry and version v2: `items: z.array(MealItemSchema).min(1).max(30)`, removing top-level `quantity`, `macros`, `source` and `savedFoodId`
 - [ ] T023 Update `frontend/src/data/syncBounds.ts` for the v2 entry and version shapes and the per-type schema version. Split `RECORD_SCHEMA_VERSION` in `frontend/src/data/db.ts` into `ENTRY_SCHEMA_VERSION = 2` (entries, versions) and `RECORD_SCHEMA_VERSION = 1` (foods, goals, calorie goals). Makes T010 pass
 - [ ] T024 Add the IndexedDB **v4** migration to `frontend/src/data/db.ts` (`SCHEMA_VERSION = 4`). Rewrite every `entries` and `entryVersions` record in place per research R4, in the upgrade transaction, writing **no outbox items**. Put the pure conversion `toMealRecord(v1)` in `frontend/src/data/mealConversion.ts` so tests can import it. Makes T011 pass

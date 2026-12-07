@@ -126,12 +126,20 @@ public sealed class AuditScenario(PostgresFixture db, ApiFactory factory)
         carol.Http.DefaultRequestHeaders.Add(SyncTestData.AccountHeader, carolId.ToString());
         await Expect(carol.PostAsync("/api/sync/notice"), HttpStatusCode.NoContent);
         var now = factory.Clock.GetUtcNow();
-        var (stored, refused) = (Guid.NewGuid(), Guid.NewGuid());
+        var (stored, refused, meal, snack) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await carol.PushAsync(now, SyncTestData.Upsert("entry", stored, SyncTestData.Entry(stored, now, name: SyncSentinelFood)));
+        // Feature 009 T009: the food name is also secret when it sits inside one of a meal's items, stored or refused.
+        await carol.PushAsync(now, SyncTestData.Upsert("entry", meal, SyncTestData.Entry(meal, now, name: "Lunch",
+            items: [SyncTestData.Item("Bread"), SyncTestData.Item(SyncSentinelFood)])));
         await Expect(carol.PostAsync("/api/sync/push", new
         {
             clientNow = SyncTestData.Iso(now),
-            changes = new[] { SyncTestData.Upsert("entry", refused, SyncTestData.Entry(refused, now, name: SyncSentinelFood, kcal: -1)) },
+            changes = new[]
+            {
+                SyncTestData.Upsert("entry", refused, SyncTestData.Entry(refused, now, name: SyncSentinelFood, kcal: -1)),
+                SyncTestData.Upsert("entry", snack, SyncTestData.Entry(snack, now, name: "Snack",
+                    items: [SyncTestData.Item("Apple"), SyncTestData.Item(SyncSentinelFood, kcal: -1)])),
+            },
         }), HttpStatusCode.BadRequest);
         await carol.PullAllAsync();
 
