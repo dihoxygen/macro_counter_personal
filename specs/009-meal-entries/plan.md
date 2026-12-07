@@ -37,6 +37,10 @@ or more foods appear on Today, and re-adding one takes 2 interactions, with no A
   ([R7](./research.md#r7-re-adding-a-meal-fr-013-to-fr-017)).
 - **Push batching** now also splits by size (~240 KiB), so a backlog of large meals never hits the 256 KiB cap
   ([R9](./research.md#r9-record-size-and-push-batching)).
+- **Meal chosen up front** (User Story 5, owner feedback). A Breakfast / Lunch / Dinner / Snacks choice tops the
+  composer, pre-selected from new time windows (Lunch until 4 pm, Dinner from 4 pm, closing 007's 3–5 pm Snacks
+  gap). Every confirm step pre-fills from it. It's in-memory screen state, so nothing is stored or synced
+  ([R15](./research.md#r15-choosing-the-meal-in-the-composer-us5-fr-023-to-fr-028)).
 - **UI.** One Meal field and name on the estimate card, "Add another food" in Manual, one row per meal, a meal
   editor, a Recent meals row and a re-add sheet ([ui-meals.md](./contracts/ui-meals.md)).
 
@@ -116,7 +120,7 @@ Checked against constitution **v3.0.0**.
 | ‣ Server validates, all or nothing | Item bounds and the 1–30 count in `SyncValidator` and DB checks, from shared vectors. One bad item rejects the request. | ✅ |
 | ‣ Removal and backups | Unchanged cascade. `items` lives in the same rows. | ✅ |
 | ‣ Export | Export format 3 includes items (R11). | ✅ |
-| **IV. Fast Logging** | Re-adding a meal takes 2 interactions. Logging a multi-food estimate is unchanged (one Meal field, still pre-filled). Single-food logging is unchanged. Works at 360 px with 44 px targets, by touch and keyboard. Today's totals stay visible. | ✅ |
+| **IV. Fast Logging** | The composer's meal choice is pre-selected, so it adds no interaction, and as a radio group it adds at most one Tab stop. Re-adding a meal takes 2 interactions. Logging a multi-food estimate is unchanged (one Meal field, still pre-filled). Single-food logging is unchanged. Works at 360 px with 44 px targets, by touch and keyboard. Today's totals stay visible. | ✅ |
 | **V. Simplicity** | No new packages, endpoints, record types or stores. Recent meals are derived. The meal name uses a comparison rule rather than a flag. The expand/contract migration and the legacy trigger are recorded under Complexity Tracking. | ✅ See Complexity Tracking |
 | **VI. AI Lookup** | The estimate flow and its validation are unchanged. Items keep `source`, so "saved data records that it came from AI" holds per food. Re-adding sends nothing to the AI, and only the food query is ever sent. | ✅ |
 | **VII. Security & Auth** | No new endpoints, roles, secrets, third parties or data categories. Larger records are bounded (30 items, per-item bounds, push caps). JSON is validated strictly and bound as a parameter. Food names inside `items` are covered by the no-logging rule and the sentinel scan. Threat model delta below. | ✅ |
@@ -198,7 +202,7 @@ frontend/
 │   │   ├── logService.ts         # confirmMeal
 │   │   └── exportData.ts         # FORMAT_VERSION = 3
 │   ├── sync/syncEngine.ts        # batch by count and ~240 KiB
-│   ├── features/add-food/        # ReviewEstimate (one Meal field, name), ManualEntryForm (food list), RecentMeals.tsx NEW, ReAddSheet.tsx NEW, Composer wiring
+│   ├── features/add-food/        # ReviewEstimate (one Meal field, name), ManualEntryForm (food list), RecentMeals.tsx NEW, ReAddSheet.tsx NEW, ComposerMeal.tsx NEW (US5), useComposerMeal.ts NEW, Composer wiring
 │   ├── features/today/           # EntryList rows per meal, EntryEditor → meal editor, EntryHistory shows items
 │   └── features/recent/          # RecentFoods gets a Meals list
 └── tests/                        # unit, component, e2e/meals.spec.ts NEW
@@ -206,7 +210,7 @@ frontend/
 
 **Structure Decision**: Keep the two existing projects. Meal logic goes into one new pure module
 (`domain/mealEntry.ts`) next to `review.ts`. Persistence stays behind `entryRepository` / `LogService` on the
-device and `SyncStore` on the server (Principle III). No new folders beyond the two new components.
+device and `SyncStore` on the server (Principle III). No new folders. New components: RecentMeals, ReAddSheet and ComposerMeal (US5).
 
 ## Complexity Tracking
 
