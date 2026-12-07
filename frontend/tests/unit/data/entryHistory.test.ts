@@ -31,6 +31,9 @@ beforeEach(async () => {
   versions = new IdbEntryVersionRepository(db, onWrite, () => NOW);
 });
 
+/** A server time 91 days after the real clock that stamps the versions, so the test doesn't expire with the calendar. */
+const pastRetention = () => new Date(Date.now() + 91 * 24 * 60 * 60 * 1000).toISOString();
+
 const amount = (grams: number) => ({ quantity: { amount: grams, unit: 'g' as const } });
 
 describe('listForEntry', () => {
@@ -61,7 +64,7 @@ describe('listForEntry', () => {
   it('hides states past 90 days by the last server time', async () => {
     const entry = await entries.create(banana);
     const current = await entries.update(entry.id, amount(200));
-    await db.put('meta', '2027-03-01T00:00:00.000Z', 'sync.serverNow');
+    await db.put('meta', pastRetention(), 'sync.serverNow');
 
     expect(await versions.listForEntry(current)).toEqual([]);
   });
@@ -69,7 +72,11 @@ describe('listForEntry', () => {
   it('uses the device clock until the first sync', async () => {
     const entry = await entries.create(banana);
     const current = await entries.update(entry.id, amount(200));
-    const stale = new IdbEntryVersionRepository(db, onWrite, () => new Date('2027-06-01T00:00:00.000Z'));
+    const stale = new IdbEntryVersionRepository(
+      db,
+      onWrite,
+      () => new Date('2027-06-01T00:00:00.000Z'),
+    );
 
     expect(await stale.listForEntry(current)).toEqual([]);
   });
@@ -82,7 +89,9 @@ describe('listDeletedForDay', () => {
     await entries.delete(today.id);
     await entries.delete(other.id);
 
-    expect((await versions.listDeletedForDay('2026-11-04')).map((v) => v.entryId)).toEqual([today.id]);
+    expect((await versions.listDeletedForDay('2026-11-04')).map((v) => v.entryId)).toEqual([
+      today.id,
+    ]);
   });
 
   it('leaves out an entry that was restored', async () => {
@@ -108,7 +117,7 @@ describe('listDeletedForDay', () => {
   it('hides a delete past 90 days', async () => {
     const entry = await entries.create(banana);
     await entries.delete(entry.id);
-    await db.put('meta', '2027-03-01T00:00:00.000Z', 'sync.serverNow');
+    await db.put('meta', pastRetention(), 'sync.serverNow');
 
     expect(await versions.listDeletedForDay('2026-11-04')).toEqual([]);
   });
@@ -127,7 +136,11 @@ describe('restore', () => {
     expect(restored.createdAt).toBe(entry.createdAt);
     expect(restored.restoredAt).toBe(restored.updatedAt);
     expect(await entries.get(entry.id)).toEqual(restored);
-    expect(restored).toMatchObject({ name: 'Banana', dayKey: '2026-11-04', quantity: { amount: 100, unit: 'g' } });
+    expect(restored).toMatchObject({
+      name: 'Banana',
+      dayKey: '2026-11-04',
+      quantity: { amount: 100, unit: 'g' },
+    });
     expect(restored).not.toHaveProperty('entryId');
     expect(onWrite).toHaveBeenCalled();
   });
@@ -150,7 +163,10 @@ describe('restore', () => {
     const restored = await versions.restore(earlier!.id);
 
     expect(restored.quantity.amount).toBe(100);
-    expect(await db.get('entryVersions', edited.versionId)).toMatchObject({ changeType: 'restore', quantity: { amount: 200, unit: 'g' } });
+    expect(await db.get('entryVersions', edited.versionId)).toMatchObject({
+      changeType: 'restore',
+      quantity: { amount: 200, unit: 'g' },
+    });
     expect((await peek(db, 20)).some((i) => i.key === `version:${edited.versionId}`)).toBe(true);
   });
 
@@ -193,7 +209,8 @@ describe('restore', () => {
 
 describe('listByDayRange', () => {
   it('is inclusive at both ends', async () => {
-    for (const dayKey of ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04']) await entries.create({ ...banana, dayKey });
+    for (const dayKey of ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'])
+      await entries.create({ ...banana, dayKey });
 
     const list = await entries.listByDayRange('2026-11-02', '2026-11-03');
 
