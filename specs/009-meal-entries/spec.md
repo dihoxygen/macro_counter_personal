@@ -26,6 +26,11 @@ whole, as a new entry in one quick step.
 - Q: What counts as one meal: one logging action, everything in a category on a day, or the user's choice
   each time? → A: One logging action. Everything confirmed together is one meal entry, a category can hold
   several meals in a day, and more foods can be added to a logged meal by editing it.
+- Q: (Owner feedback while testing 008: items logged in the afternoon landed in Snacks, and there was no
+  visible way to pick the meal from the composer.) Where should the meal be chosen? → A: In the composer,
+  before logging. Breakfast, Lunch, Dinner and Snacks are always visible above the input methods, with the
+  time-of-day guess pre-selected, and the 3–5 pm gap that fell into Snacks is closed (Lunch until 4 pm,
+  Dinner from 4 pm). See User Story 5 and FR-023 to FR-028.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -77,12 +82,49 @@ entry has not changed.
 2. **Given** I pick a recent meal, **When** I confirm, **Then** a new meal entry with the same foods, amounts
    and totals is added to today, with no AI request.
 3. **Given** I pick a recent meal, **When** the confirmation appears, **Then** its meal category is pre-filled
-   from the current time of day, and I can change it before confirming.
+   with the meal selected in the composer (User Story 5), and I can change it before confirming.
 4. **Given** I re-added a meal, **When** I later edit or delete either the new or the original entry,
    **Then** the other entry is not affected.
 5. **Given** I re-add a meal, **When** I count the interactions from the main screen, **Then** it takes no
    more than 3.
 6. **Given** I have never logged a meal, **When** I am on Today, **Then** no recent meals list is shown.
+
+---
+
+### User Story 5 - Choose the meal before logging (Priority: P1)
+
+*Added from owner feedback while testing 008. Numbered 5 so that stories 1–4 and their tasks keep their IDs.*
+
+It's 3:30 pm and I'm logging a late lunch. Above Describe, Photo and Manual I see Breakfast, Lunch, Dinner and
+Snacks, with Lunch already selected because of the time. I can see which meal my food will go into before I
+log anything. If the guess is wrong I tap the right meal once, and everything I log from then on goes there.
+
+**Why this priority**: Without it, food quietly lands in the wrong meal (the owner's test lunch went to Snacks)
+and the user only notices afterwards, in the day view. It's P1 because every logging path depends on it. It
+works with single foods too, so it doesn't need stories 1–4 to be useful.
+
+**Independent Test**: At 3:30 pm open Today and check that Lunch is selected in the composer. Log a food by
+each method (Describe, Photo, Manual, a recent food) and check that each lands in Lunch. Select Dinner, log
+again, and check that it lands in Dinner without a further choice.
+
+**Acceptance Scenarios**:
+
+1. **Given** I am on Today, **When** I look at the composer, **Then** Breakfast, Lunch, Dinner and Snacks are
+   shown above the input methods with exactly one selected, without scrolling, at 360 px and on desktop.
+2. **Given** I haven't picked a meal, **When** the composer appears, **Then** the selected meal follows the
+   device's local time: Breakfast 4:00–10:59, Lunch 11:00–15:59, Dinner 16:00–21:59, Snacks 22:00–3:59.
+3. **Given** the time is 3:30 pm, **When** I open Today, **Then** Lunch is selected, not Snacks.
+4. **Given** Lunch is selected, **When** I tap Dinner and then log a food by any method (Describe, Photo,
+   Manual, a recent food or a recent meal), **Then** the confirm step shows Dinner and the entry is saved in
+   Dinner.
+5. **Given** I picked a meal myself, **When** I log several things in a row, **Then** each goes into that meal
+   until I pick another one, the day changes, or I reopen the app.
+6. **Given** I haven't picked a meal and the composer is open, **When** the time crosses into another window
+   (for example 4:00 pm), **Then** the selection moves to the new meal (Dinner).
+7. **Given** a confirm step is open, **When** I change its Meal field, **Then** only that logging action uses
+   the new meal, and the composer's selection stays as it was.
+8. **Given** an estimate card is open, **When** I change the composer's meal, **Then** the open card's Meal
+   field changes to match until I set the card's field myself.
 
 ---
 
@@ -147,6 +189,12 @@ meals.
   when re-added; it does not need to be accepted again because its values were already confirmed.
 - **Very large meals**: A meal can hold at most 30 foods. Adding more is refused with a clear message.
 - **Long meal names**: Truncated to one line in lists, shown in full when the meal is opened.
+- **Composer meal picked just before midnight**: When the day changes, a meal the user picked is forgotten and
+  the selection follows the time again (Snacks just after midnight), so yesterday's pick doesn't carry over.
+- **Composer meal on another device**: The selection belongs to the screen it was made on. It isn't synced and
+  isn't stored as activity data.
+- **Editing a logged entry**: The composer's selection has no effect. An entry's meal is changed in the entry
+  editor, as before.
 
 ## Requirements *(mandatory)*
 
@@ -157,8 +205,9 @@ meals.
 - **FR-001**: The system MUST store a meal as a single log entry that holds one or more foods. Each food has a
   name, amount with unit, calories, protein, carbs, fat and data source (AI, AI-edited or manual).
 - **FR-002**: A meal entry MUST have exactly one meal category (Breakfast, Lunch, Dinner or Snacks), which
-  applies to all of its foods. The category rules of feature 007 (time-of-day pre-fill, changeable, no new
-  Uncategorized entries) apply to meal entries.
+  applies to all of its foods. The category rules of feature 007 (changeable, no new Uncategorized entries)
+  apply to meal entries. The pre-fill comes from the composer's meal selection (FR-023 to FR-028), which
+  replaces 007's pre-fill straight from the clock.
 - **FR-003**: A meal entry's totals MUST always equal the sum of its foods. Day and meal-category totals MUST
   count each meal entry once, with its totals.
 - **FR-004**: One logging action MUST create one meal entry: everything confirmed together (an estimate with
@@ -183,8 +232,8 @@ meals.
 - **FR-012**: Recent meals MUST show each distinct meal once (the most recent copy), MUST exclude deleted
   entries, and MUST be the same on every device the user signs in on.
 - **FR-013**: Picking a recent meal MUST create a new, independent meal entry on the current day with the same
-  name, foods, amounts and totals, without an AI request. The category MUST be pre-filled from the current time
-  and changeable.
+  name, foods, amounts and totals, without an AI request. The category MUST be pre-filled with the composer's
+  meal selection (FR-025) and be changeable.
 - **FR-014**: Before confirming a re-add, the user MUST be able to remove foods and change their amounts, with
   macros scaling in proportion to the amount.
 - **FR-015**: Re-adding an unchanged recent meal MUST take no more than 3 interactions from the main screen.
@@ -202,6 +251,25 @@ meals.
   confirmed foods do today.
 - **FR-021**: Data export MUST include each meal entry with its name, category and foods.
 - **FR-022**: All of the above MUST work on phone and desktop, by touch and keyboard.
+
+**Choosing the meal before logging (User Story 5)**
+
+- **FR-023**: The composer on Today MUST show Breakfast, Lunch, Dinner and Snacks above the input methods as a
+  single choice with exactly one selected. All four MUST be visible without scrolling at 360 px and on desktop,
+  with touch targets of at least 44×44 CSS px, and MUST be operable by keyboard as one group.
+- **FR-024**: Until the user picks a meal, the selection MUST follow the device's local time: Breakfast
+  4:00–10:59, Lunch 11:00–15:59, Dinner 16:00–21:59, Snacks 22:00–3:59. These windows replace feature 007's
+  (which left 3–5 pm in Snacks) everywhere a meal is pre-filled from the time.
+- **FR-025**: Every logging path (Describe, Photo, Manual, a recent food, a recent meal) MUST pre-fill its
+  confirm step's Meal field with the composer's selection. The confirm step MUST still let the user change the
+  meal for that logging action only, without changing the composer's selection.
+- **FR-026**: A meal the user picks MUST stay selected for later logging actions until the user picks another
+  one, the day changes, or the app is reopened. After that, the selection follows the time again (FR-024).
+- **FR-027**: While an estimate card is open, changing the composer's selection MUST update the card's Meal
+  field, unless the user has already set the card's field.
+- **FR-028**: Picking a meal in the composer MUST NOT add an interaction to any logging path: the 3-interaction
+  limits (FR-015 and the constitution's limit for re-logging a food) hold with the time-based selection
+  accepted. The selection is device-only screen state; it MUST NOT be synced or stored as activity data.
 
 ### Key Entities
 
@@ -230,11 +298,17 @@ meals.
 - **SC-005**: After sync, the recent meals list and every meal's foods are identical on every device where the
   user is signed in, including after edits made offline.
 - **SC-006**: 100% of entries logged before this feature keep their values and day totals after the change.
+- **SC-007**: Before logging anything, the user can see which meal the food will go into, on 100% of logging
+  paths, without opening anything.
+- **SC-008**: Food logged between 3 pm and 5 pm with the default selection goes into Lunch (before 4 pm) or
+  Dinner (from 4 pm), never Snacks.
 
 ## Assumptions
 
-- The four meal categories, their time-of-day pre-fill windows and the Uncategorized rule are reused from
-  feature 007 unchanged.
+- The four meal categories and the Uncategorized rule are reused from feature 007 unchanged. The time-of-day
+  windows change (FR-024): 007 gave 3–5 pm to Snacks, which the owner found wrong in testing.
+- The composer's meal selection resets on reopen rather than being remembered, because a meal picked hours
+  earlier is more likely to be wrong than the time-based guess.
 - "The same meal" for de-duplicating recent meals means the same name and the same foods with the same
   amounts. A meal edited after re-adding counts as a different meal.
 - Recent meals list only meals with two or more foods; single foods are already covered by quick picks.

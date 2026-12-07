@@ -9,8 +9,9 @@ This contract covers what each screen shows and accepts. Layout and colours foll
 
 ## 1. Estimate card (US1, FR-004, FR-006)
 
-- **One Meal field** for the whole card (`meal-category`), pre-filled from the time of day (007 FR-021). It
-  replaces the Meal field on each item.
+- **One Meal field** for the whole card (`meal-category`), pre-filled with the composer's meal selection (§10,
+  FR-025). It replaces the Meal field on each item. Until the user changes this field, it follows the composer's
+  selection while the card is open (FR-027). Changing it affects this card only.
 - **Meal name** (`meal-name`), shown only when the card has 2 or more items. It is pre-filled with the default
   name and updates as items change, until the user edits it (research R5).
 - Items, totals, warnings and Confirm/Discard are unchanged.
@@ -25,6 +26,7 @@ This contract covers what each screen shows and accepts. Layout and colours foll
 - **Save** logs one entry with every listed food, plus the fields if they are filled and valid. With a single
   food, nothing changes from today.
 - A 31st food is refused: "A meal can hold up to 30 foods."
+- Its **Meal** field opens set to the composer's meal selection (§10), and changing it affects this save only.
 
 ## 3. Day view rows (US1, SC-003)
 
@@ -61,7 +63,7 @@ It opens from a day row (`entry-editor`, which now handles meals).
 
 ## 6. Re-add sheet (US2, US3, FR-013, FR-014)
 
-- **Title**: the meal's name. Below it are a **Meal** field pre-filled from the current time, the list of foods
+- **Title**: the meal's name. Below it are a **Meal** field pre-filled with the composer's meal selection (§10), the list of foods
   (each with an amount field and **Remove**), and the total.
 - **Log** (`readd-log`) creates the new entry on today and closes the sheet. That is interaction 2 (SC-001).
 - **Cancel** closes it with nothing logged.
@@ -90,3 +92,23 @@ It opens from a day row (`entry-editor`, which now handles meals).
 | delete last | "Delete this whole entry?" |
 | re-add blocked | "Confirm or discard the estimate first" |
 | recent meals heading | "Recent meals" |
+| composer meal group label | "Meal" |
+
+## 10. Composer meal choice (US5, FR-023 to FR-028)
+
+- A **Meal** choice (`composer-meal`) is the first row of the composer card, above the quick picks, Recent meals
+  and the Describe / Photo / Manual tabs. It is a single-choice group of four buttons: **Breakfast**, **Lunch**,
+  **Dinner**, **Snacks** (`composer-meal-breakfast` … `composer-meal-snacks`), with exactly one selected.
+- It has the accessible role of a radio group named "Meal". Arrow keys move the selection, and Tab enters and
+  leaves the group as one stop, so the keyboard path to the food field grows by at most one stop.
+- At 360 px all four fit on one row with no sideways scrolling. Each button is at least 44×44 CSS px. The selected
+  one uses the same selected style as the active input method tab.
+- **Default**: `categoryForTime(now)` with the FR-024 windows (Breakfast 4–11, Lunch 11–16, Dinner 16–22, Snacks
+  otherwise). It re-evaluates at each window boundary while the user hasn't picked one, so an open screen moves
+  from Lunch to Dinner at 4:00 pm.
+- **Picked**: tapping a meal makes it the user's pick. A pick stays across logging actions until another pick,
+  a day change (`useCurrentDayKey`), or reopening the app. It's held in memory only: not in IndexedDB, not in
+  the outbox, and not synced.
+- Every confirm step (estimate card §1, manual form §2, re-log form for a recent food, re-add sheet §6) opens
+  with its Meal field set to the composer's selection. Changing that field doesn't change the composer.
+- The entry editor (§4) ignores the composer: a logged entry's meal is changed there, as before.

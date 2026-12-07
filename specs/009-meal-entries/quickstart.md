@@ -82,6 +82,17 @@ Expected results are in **bold**.
 
 1. In the meal editor, try to add a 31st food. **It is refused with "A meal can hold up to 30 foods."**
 
+### V8. Meal chosen up front (US5, FR-023 to FR-028, SC-007, SC-008)
+
+1. Between 3 pm and 4 pm, open Today. **The composer's top row shows Breakfast, Lunch, Dinner, Snacks, with Lunch
+   selected.**
+2. Describe a food and confirm without touching the Meal field. **It appears under Lunch.**
+3. Tap **Dinner**, then re-log a recent food. **The confirm form shows Dinner, and the entry appears under Dinner.**
+4. Log a manual food and change its Meal to Snacks on the form. **It lands in Snacks, and the composer still shows
+   Dinner.**
+5. Reload the app. **The selection follows the time again.** If the time is after 4 pm, Dinner is selected.
+6. At 360 px wide, **all four buttons fit on one row with no sideways scrolling.**
+
 ## Production rollout
 
 Follow docs/deploy.md §3: **migrate first, then deploy**. The API serves the SPA, so one deploy ships both.

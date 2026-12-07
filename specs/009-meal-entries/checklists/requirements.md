@@ -34,3 +34,5 @@
 - "Single entry in a database table" from the input is kept as a user-level rule (FR-001, FR-018: a meal is
   one record that syncs as one unit); table design is left to `/speckit-plan`.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
+
+- 2026-12-07: User Story 5 (choose the meal in the composer, FR-023 to FR-028, SC-007, SC-008) added from owner feedback while testing 008. Re-checked: every item still passes, no [NEEDS CLARIFICATION] markers, FRs testable, SCs technology-agnostic.

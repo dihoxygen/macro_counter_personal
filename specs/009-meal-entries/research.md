@@ -215,3 +215,30 @@ other change (007 R21).
 the per-record size and the existing push caps (R9, R10). Food names inside `items` are subject to the same
 no-logging rule and the sentinel log scan (007 R9). The scan's seeded sentinel is placed inside an item. Details
 are in the threat model delta in [plan.md](./plan.md).
+
+## R15. Choosing the meal in the composer (US5, FR-023 to FR-028)
+
+Owner feedback while testing 008: two foods logged mid-afternoon went to Snacks, and the composer showed no meal
+choice. 007 put the Meal field only on each confirm step, pre-filled from the clock, with a 3–5 pm gap that fell
+through to Snacks.
+
+**Decision**
+
+- **Where**: a radio group at the top of the composer (`ComposerMeal.tsx`), above quick picks and the method
+  tabs, so the meal is visible before any logging path starts. Confirm steps keep their Meal field, pre-filled from
+  the composer, for one-off changes.
+- **Windows**: `categoryForTime` in `domain/meals.ts` changes to Breakfast [4, 11), Lunch [11, 16), Dinner
+  [16, 22), Snacks otherwise. It stays pure and fully tested (Principle II coverage applies to `domain/**`).
+- **State**: `useComposerMeal()` holds `{ picked: MealCategory | null }` in memory. The selection is
+  `picked ?? categoryForTime(now)`. A timer re-renders at the next window boundary. `picked` clears when
+  `useCurrentDayKey` changes. Nothing is persisted, so reopening the app resets it (spec Assumptions).
+- **Open estimate card**: the card's Meal field tracks the composer until the user touches it (a `mealTouched`
+  flag in the review state), mirroring how the meal name tracks its default in R5.
+
+**Alternatives rejected**
+
+- *Remember the last pick across reopen (localStorage)*: a pick from hours earlier is usually wrong, and it adds a
+  device-only preference to manage.
+- *Remove the Meal field from confirm steps*: forces a back-and-forth to fix a one-off.
+- *Only close the 3–5 pm gap*: the owner chose visibility up front (option A over C).
+- *A dropdown instead of four buttons*: hides the current meal behind a tap, which is the problem reported.

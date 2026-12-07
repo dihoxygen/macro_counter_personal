@@ -21,7 +21,7 @@ every story, so it ships in Foundational. Each story then adds its own behaviour
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependency on an unfinished task)
-- **[Story]**: The user story the task belongs to (US1–US4)
+- **[Story]**: The user story the task belongs to (US1–US5)
 - Paths are repo-relative: `backend/MacroCounter.Api/`, `backend/MacroCounter.Api.Tests/`, `frontend/src/`,
   `frontend/tests/`
 
@@ -228,7 +228,8 @@ has the same foods and totals, it is on today, and the original is unchanged (qu
   - Limits 5 and 50 are respected, and the scan stops after 365 days.
 - [ ] T047 [P] [US2] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (contracts/ui-meals.md §5, §6):
   - The `recent-meals` row shows ≤ 5 chips with name, kcal and protein, and is hidden when there are none.
-  - Tapping a chip opens the re-add sheet with Meal pre-filled from the time, plus the foods and total.
+  - Tapping a chip opens the re-add sheet with Meal pre-filled from the `meal` prop it is given (the time-based
+    category until US5 wires in the composer's selection, T085), plus the foods and total.
   - `readd-log` calls `confirmMeal` once and closes the sheet. Cancel logs nothing.
   - While an estimate card is open, the chips are unavailable with "Confirm or discard the estimate first".
   - `recent-meals-more` opens Recent.
@@ -251,6 +252,73 @@ has the same foods and totals, it is on today, and the original is unchanged (qu
 - [ ] T056 [US2] Run T050 and T051 and fix any gaps
 
 **Checkpoint**: US1 and US2 both work. The owner's example flow (log a meal, re-add it the next day) is complete.
+
+---
+
+## Phase 4b: User Story 5 - Choose the meal before logging (Priority: P1)
+
+*Added 2026-12-07 from owner feedback while testing 008 (afternoon food landed in Snacks, and the composer had no
+meal choice). IDs continue from T075, so that earlier tasks keep their numbers.*
+
+**Goal**: Breakfast / Lunch / Dinner / Snacks is visible at the top of the composer, pre-selected from the new
+time windows, and every logging path pre-fills from it (spec FR-023 to FR-028, contracts/ui-meals.md §10,
+research R15).
+
+**Independent Test**: At 3:30 pm Lunch is selected. Logging by each method lands in Lunch. After picking Dinner,
+the next log lands in Dinner with no further choice.
+
+### Tests for User Story 5 (write first, see them fail)
+
+- [ ] T076 [P] [US5] Pure tests in `frontend/tests/unit/domain/meals.test.ts` for the new `categoryForTime` windows
+  (FR-024): 3:59 → snacks, 4:00 → breakfast, 10:59 → breakfast, 11:00 → lunch, 15:30 → lunch, 15:59 → lunch,
+  16:00 → dinner, 21:59 → dinner, 22:00 → snacks, 0:00 → snacks. Add tests for `nextMealBoundary(now)`, which
+  returns the start of the next window, including across midnight (21:59 → 22:00 today, 23:00 → 4:00 next
+  day). Update any existing test that expects 15:00–16:59 to be Snacks
+- [ ] T077 [P] [US5] Hook tests in `frontend/tests/components/useComposerMeal.test.tsx`, using fake timers:
+  - the selection follows `categoryForTime(now)` until a pick, and moves at the next boundary (15:59:59 → 16:00
+    switches Lunch to Dinner) while nothing has been picked
+  - a pick holds across boundaries and across logging actions
+  - a day change (`useCurrentDayKey`) clears the pick
+  - a remount (reopening the app) starts from the time again, and nothing is written to IndexedDB or the outbox
+- [ ] T078 [P] [US5] Component tests in `frontend/tests/components/ComposerMeal.test.tsx` (§10): a radio group named
+  "Meal" with four radios in order Breakfast, Lunch, Dinner, Snacks and exactly one checked. Arrow keys move the
+  selection, Tab enters and leaves the group as one stop, and clicking a radio calls `onPick` with that
+  category
+- [ ] T079 [P] [US5] Composer integration tests in `frontend/tests/components/Composer.test.tsx` (FR-025, FR-027):
+  - with Dinner picked, each path opens its confirm step with Meal = Dinner and saves the entry in Dinner:
+    Describe (estimate card), Manual, a recent food (`RelogForm`) and a recent meal (`ReAddSheet`)
+  - changing a confirm step's Meal saves that entry in the new meal and leaves the composer's selection unchanged
+  - with an estimate card open, changing the composer's meal updates the card's Meal until the card's field is
+    set by hand, after which it stays
+- [ ] T080 [P] [US5] Review state tests in `frontend/tests/unit/domain/reviewMeal.test.ts`: `followComposerMeal(state,
+  meal)` sets the card's meal only while `mealTouched` is false, and `setMeal` sets `mealTouched`
+- [ ] T081 [P] [US5] E2E in `frontend/tests/e2e/composer-meal.spec.ts`, using `page.clock` (desktop and mobile
+  projects):
+  - at 15:30, Lunch is selected. Describing a food (mocked estimate) and confirming adds it under Lunch
+  - pick Dinner, then re-log a recent food: it lands under Dinner with no further choice
+  - with no pick, advancing the clock to 16:00 selects Dinner
+  - at 360 px all four buttons are visible on one row with no sideways scroll, and each is at least 44×44 px
+
+### Implementation for User Story 5
+
+- [ ] T082 [US5] Change `categoryForTime` in `frontend/src/domain/meals.ts` to Breakfast [4, 11), Lunch [11, 16),
+  Dinner [16, 22), Snacks otherwise, and add `nextMealBoundary(now)`. Update the docstring to cite 009 FR-024.
+  Makes T076 pass
+- [ ] T083 [US5] Create `frontend/src/features/add-food/useComposerMeal.ts`: `{ selected, picked, pick }` held in
+  React state, with a single timeout to `nextMealBoundary` and the pick cleared on day change. Nothing is
+  persisted. Makes T077 pass
+- [ ] T084 [US5] Create `frontend/src/features/add-food/ComposerMeal.tsx` (radio group, `composer-meal-*` test IDs,
+  selected style shared with the method tabs) and its styles in `frontend/src/styles.css`, fitting 360 px.
+  Makes T078 pass
+- [ ] T085 [US5] Wire it into `frontend/src/features/add-food/Composer.tsx` as the first row of the card, and pass
+  `selected` as the initial Meal to `ReviewEstimate`, `ManualEntryForm`, `RelogForm` (also from
+  `features/recent/RecentFoods.tsx`, which falls back to `categoryForTime(now)` off Today) and `ReAddSheet`. Add
+  `mealTouched` and `followComposerMeal` to `frontend/src/domain/review.ts`. Makes T079 and T080 pass
+- [ ] T086 [US5] Extend `frontend/tests/e2e/touch-targets.spec.ts`, `layout.spec.ts` and `keyboard.spec.ts` for the
+  new row. Raise the keyboard limit for reaching the food field by one stop only if needed, with a comment
+  citing §10. Then run T081 and fix any gaps
+
+**Checkpoint**: The meal is visible and correct before every log. The owner's 3:30 pm lunch lands in Lunch.
 
 ---
 
@@ -318,7 +386,7 @@ foods change.
 - [ ] T071 [P] Update `docs/deploy.md` §3 with the `MealEntries` rollout notes from quickstart.md "Production rollout": back up first, Down cannot undo multi-item meals, and the later `DropLegacyEntryColumns`
 - [ ] T072 Run the full gate `scripts/check.ps1` (backend, frontend, e2e, lint, type check, `npm audit`, `dotnet list package --vulnerable`). If memory pressure stops it locally, push and let PR CI be the gate
 - [ ] T073 Run `/security-review` on the branch diff (plan Governance). Resolve the findings or record them against threats M1–M5 in plan.md
-- [ ] T074 Manual validation: run quickstart V1–V7 locally with two browser profiles
+- [ ] T074 Manual validation: run quickstart V1–V8 locally with two browser profiles
 - [ ] T075 Follow-up (do **not** do it in this branch): open an issue or spec note for the next release's migration `DropLegacyEntryColumns`, which drops `macro_data.entry_items_from_legacy()`, its triggers and the 8 old columns (`quantity_amount`, `quantity_unit`, `kcal`, `protein_g`, `carbs_g`, `fat_g`, `source`, `saved_food_id`) from `log_entries` and `entry_versions`, to be applied only after this feature is deployed (research R4)
 
 ---
@@ -334,6 +402,9 @@ foods change.
   seed them directly. In practice, run it after US1, so multi-item meals can be created in the UI and in e2e.
 - **US3 (Phase 5)**: depends on US2 (the re-add sheet) for T058/T062. Its meal-editor half (T059/T063) depends only on
   US1.
+- **US5 (Phase 4b)**: T076–T078 and T082–T084 depend only on Foundational. T079/T085 need US1's single Meal
+  field on the estimate card (T041) and US2's `ReAddSheet` (T054). If US5 is wanted earlier, wire the paths that
+  exist and add `ReAddSheet` when US2 lands.
 - **US4 (Phase 6)**: depends on US1 (`defaultMealName`) and US3 (the edit helpers it hooks into).
 - **Polish (Phase 7)**: after the stories wanted for release.
 
@@ -344,7 +415,7 @@ Tests are written and seen failing → pure domain functions → repository → 
 ### Story completion order
 
 ```text
-Setup → Foundational → US1 (MVP) → US2 → US3 → US4 → Polish
+Setup → Foundational → US1 (MVP) → US2 → US5 → US3 → US4 → Polish
 ```
 
 ## Parallel Opportunities
@@ -376,6 +447,14 @@ T050 e2e/meals.spec.ts      T051 e2e/auth/sync-two-devices.spec.ts
 # Then: T052 ∥ T053 → T054 → T055 → T056
 ```
 
+### Parallel example: User Story 5
+
+```text
+T076 meals.test.ts   T077 useComposerMeal.test.tsx   T078 ComposerMeal.test.tsx
+T079 Composer.test.tsx   T080 reviewMeal.test.ts   T081 e2e/composer-meal.spec.ts
+# Then: T082 → T083 → T084 → T085 → T086
+```
+
 ## Implementation Strategy
 
 ### MVP first (US1)
@@ -386,9 +465,10 @@ T050 e2e/meals.spec.ts      T051 e2e/auth/sync-two-devices.spec.ts
 ### Incremental delivery
 
 1. Add US2 (re-add): this delivers the owner's main ask. Validate with V2 and V5.
-2. Add US3 (adjust): V3.
-3. Add US4 (names): V4.
-4. Polish, then quickstart V6–V7 and the production rollout.
+2. Add US5 (meal chosen up front): V8. This answers the owner's feedback from testing 008.
+3. Add US3 (adjust): V3.
+4. Add US4 (names): V4.
+5. Polish, then quickstart V6–V7 and the production rollout.
 
 ### Notes
 
