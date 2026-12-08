@@ -385,10 +385,10 @@ foods change.
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T069 [P] Touch targets and layout: extend `frontend/tests/e2e/touch-targets.spec.ts` and `layout.spec.ts` to cover the recent meals chips, re-add sheet, manual food list and meal editor at 360 px and desktop (44×44 CSS px, nothing hidden), and the keyboard-only flow in `keyboard.spec.ts` (re-add with keyboard)
-- [ ] T070 [P] Run coverage, `npm --prefix frontend test -- --coverage`: 100% line and branch on `frontend/src/domain/nutrition/**` and `frontend/src/domain/mealEntry.ts`. Add tests for any gap
-- [ ] T071 [P] Update `docs/deploy.md` §3 with the `MealEntries` rollout notes from quickstart.md "Production rollout": back up first, Down cannot undo multi-item meals, and the later `DropLegacyEntryColumns`
-- [ ] T072 Run the full gate `scripts/check.ps1` (backend, frontend, e2e, lint, type check, `npm audit`, `dotnet list package --vulnerable`). If memory pressure stops it locally, push and let PR CI be the gate
+- [X] T069 [P] Touch targets and layout: extend `frontend/tests/e2e/touch-targets.spec.ts` and `layout.spec.ts` to cover the recent meals chips, re-add sheet, manual food list and meal editor at 360 px and desktop (44×44 CSS px, nothing hidden), and the keyboard-only flow in `keyboard.spec.ts` (re-add with keyboard)
+- [X] T070 [P] Run coverage, `npm --prefix frontend test -- --coverage`: 100% line and branch on `frontend/src/domain/nutrition/**` and `frontend/src/domain/mealEntry.ts`. Add tests for any gap
+- [X] T071 [P] Update `docs/deploy.md` §3 with the `MealEntries` rollout notes from quickstart.md "Production rollout": back up first, Down cannot undo multi-item meals, and the later `DropLegacyEntryColumns`
+- [X] T072 Run the full gate `scripts/check.ps1` (backend, frontend, e2e, lint, type check, `npm audit`, `dotnet list package --vulnerable`). If memory pressure stops it locally, push and let PR CI be the gate (as run 2026-12-08: every step passed locally, with e2e on scratch ports so the owner's :5173 server was not reused; the auth-quota project, which needs a second backend, is left to PR CI)
 - [ ] T073 Run `/security-review` on the branch diff (plan Governance). Resolve the findings or record them against threats M1–M5 in plan.md
 - [ ] T074 Manual validation: run quickstart V1–V8 locally with two browser profiles
 - [ ] T075 Follow-up (do **not** do it in this branch): open an issue or spec note for the next release's migration `DropLegacyEntryColumns`, which drops `macro_data.entry_items_from_legacy()`, its triggers and the 8 old columns (`quantity_amount`, `quantity_unit`, `kcal`, `protein_g`, `carbs_g`, `fat_g`, `source`, `saved_food_id`) from `log_entries` and `entry_versions`, to be applied only after this feature is deployed (research R4)

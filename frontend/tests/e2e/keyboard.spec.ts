@@ -60,3 +60,29 @@ test('the meal can be picked with the keyboard alone @desktop-only', async ({ pa
   await page.keyboard.press('Enter');
   await expect(reviewCard(page).getByRole('combobox', { name: 'Meal' })).toHaveValue('dinner');
 });
+
+// Feature 009 T069: a recent meal can be re-added with the keyboard alone.
+test('a recent meal can be re-added without the mouse @desktop-only', async ({ page }) => {
+  await mockApi(page, {
+    text: (route) => route.fulfill({ json: estimate(banana, { ...banana, name: 'Apple' }) }),
+  });
+  await page.goto('/');
+  await composer(page).getByLabel('What did you eat?').fill('banana and apple');
+  await composer(page).getByLabel('What did you eat?').press('Enter');
+  await reviewCard(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByRole('list', { name: /entries/i }).getByRole('button')).toHaveCount(1);
+
+  const chip = composer(page)
+    .getByRole('group', { name: 'Recent meals' })
+    .getByRole('button', { name: /Banana, Apple/ });
+  await chip.focus();
+  await page.keyboard.press('Enter');
+  const log = page.getByRole('button', { name: 'Log', exact: true });
+  for (let i = 0; i < 12 && !(await log.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(log).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('list', { name: /entries/i }).getByRole('button')).toHaveCount(2);
+});

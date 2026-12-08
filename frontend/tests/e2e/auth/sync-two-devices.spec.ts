@@ -133,7 +133,9 @@ test('existing data merges on the first sync, with nothing lost or doubled (US2)
   ).toBe('1');
   expect(
     adminSql(
-      `select count(*) from macro_data.log_entries e join macro_data.saved_foods f on f.user_id = e.user_id and f.id = e.saved_food_id
+      // Feature 009: an entry's foods live in items, each linked to its saved food.
+      `select count(*) from macro_data.log_entries e join macro_data.saved_foods f
+         on f.user_id = e.user_id and f.id = (e.items -> 0 ->> 'savedFoodId')::uuid
        where e.user_id = '${account.id}' and e.name = 'Greek yogurt';`,
     ),
   ).toBe('1');
@@ -361,7 +363,8 @@ test.describe('undoing a mistake (US6)', () => {
     await expect(entryList(b.page)).not.toBeVisible();
     expect(
       adminSql(
-        `select count(*) from macro_data.entry_versions where user_id = '${account.id}' and quantity_amount = 321;`,
+        `select count(*) from macro_data.entry_versions
+         where user_id = '${account.id}' and (items -> 0 -> 'quantity' ->> 'amount')::numeric = 321;`,
       ),
     ).toBe('1');
   });

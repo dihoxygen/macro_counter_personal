@@ -88,3 +88,59 @@ test.describe('Today layout', () => {
     }
   });
 });
+
+/** Logs a meal of several foods from the manual form (feature 009), checking each view on the way if asked. */
+async function logMeal(page: Page, foods: string[], check?: (view: string) => Promise<void>) {
+  const box = page.getByRole('region', { name: 'Log food' });
+  await box.getByRole('button', { name: 'Manual' }).click();
+  for (const [index, name] of foods.entries()) {
+    await box.getByLabel('Food name').fill(name);
+    await box.getByLabel('Amount').fill('100');
+    await box.getByLabel('Calories (kcal)').fill('100');
+    await box.getByLabel('Protein (g)').fill('5');
+    await box.getByLabel('Carbs (g)').fill('16');
+    await box.getByLabel('Fat (g)').fill('2');
+    if (index < foods.length - 1)
+      await box.getByRole('button', { name: 'Add another food' }).click();
+    if (index === 1) await check?.('Manual / food list');
+  }
+  await box.getByRole('button', { name: /^save$/i }).click();
+  await expect(page.getByRole('list', { name: /entries/i })).toContainText(foods.join(', '));
+}
+
+// Feature 009 T069: nothing in the meal views overflows sideways or hides, at 360 px and on desktop.
+test('the meal views fit the screen @meals', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  const fits = async (view: string) => {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${view} overflows sideways`,
+    ).toBe(true);
+  };
+  await logMeal(page, [longName, 'Beans', 'Salsa'], fits);
+
+  const chip = composer(page)
+    .getByRole('group', { name: 'Recent meals' })
+    .getByRole('button')
+    .first();
+  await expect(chip).toBeVisible();
+  await fits('Today with recent meals');
+
+  await chip.click();
+  const sheet = page.getByRole('region', { name: /^Re-add / });
+  // It opens in view, and Log can always be scrolled to (the composer scrolls inside on a phone).
+  await expect(sheet.getByRole('heading')).toBeInViewport();
+  await sheet.getByRole('button', { name: 'Log' }).scrollIntoViewIfNeeded();
+  await expect(sheet.getByRole('button', { name: 'Log' })).toBeInViewport();
+  await fits('Re-add sheet');
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+
+  await page
+    .getByRole('list', { name: /entries/i })
+    .getByRole('button')
+    .first()
+    .click();
+  await expect(page.getByRole('group', { name: 'Meal total' })).toBeVisible();
+  await fits('Meal editor');
+});

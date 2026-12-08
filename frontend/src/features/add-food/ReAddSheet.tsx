@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { LogEntry } from '../../data/records';
 import { reAddMeal } from '../../domain/mealEntry';
@@ -30,6 +30,13 @@ export function ReAddSheet({ meal, mealCategory, onLogged, onCancel }: Props) {
     meal.items.map((item) => toInputValue(item.quantity.amount)),
   );
   const [saving, setSaving] = useState(false);
+  const sheetRef = useRef<HTMLElement>(null);
+
+  // Focus moves into the sheet when it opens, as it does for a review card: the chip that opened it is now
+  // unavailable, and focusing scrolls the sheet into view.
+  useEffect(() => {
+    sheetRef.current?.focus();
+  }, []);
 
   const parsed = amounts.map(parseNonNegative);
   const kept = meal.items.map((_, index) => index).filter((index) => !removed.includes(index));
@@ -55,7 +62,7 @@ export function ReAddSheet({ meal, mealCategory, onLogged, onCancel }: Props) {
   };
 
   return (
-    <section className="card stack" aria-label={`Re-add ${meal.name}`}>
+    <section ref={sheetRef} tabIndex={-1} className="card stack" aria-label={`Re-add ${meal.name}`}>
       <h2>{preview?.name ?? meal.name}</h2>
       <MealCategoryField value={category} onChange={setCategory} />
       <ul aria-label="Foods in this meal" className="entry-list">
