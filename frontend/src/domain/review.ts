@@ -1,6 +1,7 @@
 import type { Estimate, Flag } from '../api/estimates';
 import type { NewEntry } from '../data/repositories';
 import { toDayKey } from './days';
+import { mealName } from './mealEntry';
 import { categoryForTime } from './meals';
 import { isCalorieMismatch, isLargePortion } from './nutrition/plausibility';
 import { sumMacros } from './nutrition/totals';
@@ -21,12 +22,15 @@ export interface ReviewItem {
   edited: boolean;
   /** True once the user explicitly accepted this item's warnings (constitution VI). */
   accepted: boolean;
-  /** Set when the user picks a meal; until then the time of day decides (FR-021). */
-  mealCategory?: MealCategory;
 }
 
+/** One estimate becomes one meal (feature 009 FR-004): its category and name belong to the whole card. */
 export interface ReviewState {
   items: ReviewItem[];
+  /** Set when the user picks a meal; until then the time of day decides (FR-021). */
+  mealCategory?: MealCategory;
+  /** Set once the user types a name; until then the meal is named after its foods (research R5). */
+  name?: string;
 }
 
 export type ItemPatch = Partial<Pick<ReviewItem, 'name' | 'portion' | 'macros'>>;
@@ -59,7 +63,7 @@ export function editItem(state: ReviewState, index: number, patch: ItemPatch): R
 
 export function removeItem(state: ReviewState, index: number): ReviewState {
   itemAt(state, index);
-  return { items: state.items.filter((_, i) => i !== index) };
+  return { ...state, items: state.items.filter((_, i) => i !== index) };
 }
 
 /** Adds an item the user entered by hand during review; it is logged with source 'manual'. */
@@ -71,6 +75,7 @@ export function addItem(
   assertMacros(item.macros);
   assertNonNegative(item.portion.amount, 'portion amount');
   return {
+    ...state,
     items: [
       ...state.items,
       {
@@ -86,13 +91,14 @@ export function addItem(
   };
 }
 
-/** Not a value edit: nothing about the food's nutrition changes, so its source and any acceptance stand. */
-export function setItemMeal(
-  state: ReviewState,
-  index: number,
-  mealCategory: MealCategory,
-): ReviewState {
-  return replace(state, index, { ...itemAt(state, index), mealCategory });
+/** Not a value edit: nothing about the foods' nutrition changes, so sources and acceptance stand. */
+export function setMeal(state: ReviewState, mealCategory: MealCategory): ReviewState {
+  return { ...state, mealCategory };
+}
+
+/** The name the user typed. A blank one goes back to the default name when the meal is logged. */
+export function setMealName(state: ReviewState, name: string): ReviewState {
+  return { ...state, name };
 }
 
 export function acceptWarning(state: ReviewState, index: number): ReviewState {
@@ -111,23 +117,21 @@ export function reviewTotal(state: ReviewState): Macros {
   return sumMacros(state.items.map((i) => i.macros));
 }
 
-/** One entry per item. Each item is logged 1 ms after the previous one so lists keep the estimate order. */
-export function toEntries(state: ReviewState, now: Date): NewEntry[] {
-  return state.items.map((item, index) => ({
-    name: item.name,
-    items: [
-      {
-        name: item.name,
-        quantity: item.portion,
-        macros: item.macros,
-        source: item.origin === 'manual' ? 'manual' : item.edited ? 'ai-edited' : 'ai',
-        savedFoodId: null,
-      },
-    ],
+/** The whole estimate as one meal (feature 009 FR-004), its items in the order shown. */
+export function toMealEntry(state: ReviewState, now: Date): NewEntry {
+  return {
+    name: mealName(state.name, state.items),
+    items: state.items.map((item) => ({
+      name: item.name,
+      quantity: item.portion,
+      macros: item.macros,
+      source: item.origin === 'manual' ? 'manual' : item.edited ? 'ai-edited' : 'ai',
+      savedFoodId: null,
+    })),
     dayKey: toDayKey(now),
-    loggedAt: new Date(now.getTime() + index).toISOString(),
-    mealCategory: item.mealCategory ?? categoryForTime(now),
-  }));
+    loggedAt: now.toISOString(),
+    mealCategory: state.mealCategory ?? categoryForTime(now),
+  };
 }
 
 function flagsFor(portion: Quantity, macros: Macros): Flag[] {
@@ -144,5 +148,5 @@ function itemAt(state: ReviewState, index: number): ReviewItem {
 }
 
 function replace(state: ReviewState, index: number, item: ReviewItem): ReviewState {
-  return { items: state.items.map((existing, i) => (i === index ? item : existing)) };
+  return { ...state, items: state.items.map((existing, i) => (i === index ? item : existing)) };
 }

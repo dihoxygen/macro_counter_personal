@@ -353,14 +353,15 @@ describe('Composer: review behaviour (ported)', () => {
     expect(within(item).getByRole('alert')).toHaveTextContent(/0 or more/i);
   });
 
-  it('confirming an unedited estimate saves source ai', async () => {
+  it('confirming an unedited estimate logs one meal, every food with source ai (feature 009)', async () => {
     const { user, composer, services } = await setup(async () => estimateOf(eggItem, toastItem));
     await describeFood(user, composer, 'egg and toast');
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
 
-    await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(2));
-    const entries = await services.entries.listByDay(today());
-    expect(entries.map((e) => [e.name, e.items[0]!.source])).toEqual([
+    await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(1));
+    const [meal] = await services.entries.listByDay(today());
+    expect(meal!.name).toBe('Egg, Toast');
+    expect(meal!.items.map((i) => [i.name, i.source])).toEqual([
       ['Egg', 'ai'],
       ['Toast', 'ai'],
     ]);

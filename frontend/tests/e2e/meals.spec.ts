@@ -1,0 +1,100 @@
+import { type Page } from '@playwright/test';
+import { expect, test } from './test';
+import {
+  composer,
+  describeFood,
+  egg,
+  estimate,
+  mockApi,
+  reviewCard,
+  toast,
+  total,
+} from './helpers';
+
+// Feature 009 User Story 1: one logging action is one meal, however many foods it holds.
+const entries = (page: Page) => page.getByRole('list', { name: /entries/i });
+
+test.describe('One meal per logging action (User Story 1)', () => {
+  test('chips, dip and a ham sandwich confirmed in Lunch are one row, also after a reload', async ({
+    page,
+  }) => {
+    const food = (name: string, kcal: number, proteinG: number) => ({
+      name,
+      portion: { amount: 100, unit: 'g' },
+      portionDescription: '',
+      macros: { kcal, proteinG, carbsG: 10, fatG: 5 },
+      flags: [] as string[],
+    });
+    const lunch = [food('Chips', 150, 2), food('Dip', 60, 1), food('Ham sandwich', 330, 9)];
+    await mockApi(page, { text: (route) => route.fulfill({ json: estimate(...lunch) }) });
+    await page.goto('/');
+    await expect(total(page, 'Calories')).toContainText('0 kcal');
+    await describeFood(page, 'chips, dip and a ham sandwich');
+
+    await expect(reviewCard(page).getByRole('combobox', { name: 'Meal' })).toHaveCount(1);
+    await expect(reviewCard(page).getByRole('textbox', { name: 'Meal name' })).toHaveValue(
+      'Chips, Dip, Ham sandwich',
+    );
+    await reviewCard(page).getByRole('combobox', { name: 'Meal' }).selectOption('lunch');
+    await page.getByRole('button', { name: 'Confirm' }).click();
+
+    const rows = entries(page).getByRole('button');
+    const oneMealRow = async () => {
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('Chips, Dip, Ham sandwich');
+      await expect(rows.first()).toContainText('540 kcal');
+      await expect(rows.first()).toContainText('3 foods');
+      await expect(page.getByRole('heading', { name: /lunch/i })).toContainText('540');
+      await expect(total(page, 'Calories')).toContainText('540 kcal');
+      await expect(total(page, 'Protein')).toContainText('12 g');
+    };
+    await oneMealRow();
+
+    await rows.first().click();
+    await expect(
+      page.getByRole('list', { name: 'Foods in this meal' }).getByRole('listitem'),
+    ).toHaveCount(3);
+    await expect(page.getByRole('group', { name: 'Meal total' })).toContainText('540 kcal');
+
+    await page.reload();
+    await oneMealRow();
+  });
+
+  test('a renamed two-food estimate keeps the typed name', async ({ page }) => {
+    await mockApi(page, { text: (route) => route.fulfill({ json: estimate(egg, toast) }) });
+    await page.goto('/');
+    await describeFood(page, 'eggs and toast');
+    await reviewCard(page).getByRole('textbox', { name: 'Meal name' }).fill('Breakfast plate');
+    await page.getByRole('button', { name: 'Confirm' }).click();
+
+    await expect(entries(page).getByRole('button')).toHaveCount(1);
+    await expect(entries(page).getByRole('button').first()).toContainText('Breakfast plate');
+    await expect(total(page, 'Calories')).toContainText('253 kcal');
+  });
+
+  test('two manual foods saved together are one meal', async ({ page }) => {
+    await mockApi(page);
+    await page.goto('/');
+    const box = composer(page);
+    await box.getByRole('button', { name: 'Manual' }).click();
+
+    const fill = async (name: string, kcal: string) => {
+      await box.getByLabel('Food name').fill(name);
+      await box.getByLabel('Amount').fill('100');
+      await box.getByLabel('Calories (kcal)').fill(kcal);
+      await box.getByLabel('Protein (g)').fill('5');
+      await box.getByLabel('Carbs (g)').fill('10');
+      await box.getByLabel('Fat (g)').fill('2');
+    };
+    await fill('Rice', '130');
+    await box.getByRole('button', { name: 'Add another food' }).click();
+    await fill('Beans', '120');
+    await box.getByRole('button', { name: /^save$/i }).click();
+
+    const rows = entries(page).getByRole('button');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Rice, Beans');
+    await expect(rows.first()).toContainText('250 kcal');
+    await expect(total(page, 'Calories')).toContainText('250 kcal');
+  });
+});

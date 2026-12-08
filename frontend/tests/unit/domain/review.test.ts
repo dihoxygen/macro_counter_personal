@@ -9,7 +9,7 @@ import {
   needsAcceptance,
   reviewTotal,
   startReview,
-  toEntries,
+  toMealEntry,
 } from '../../../src/domain/review';
 
 const egg = {
@@ -91,15 +91,14 @@ describe('reviewTotal', () => {
   });
 });
 
-describe('toEntries', () => {
+describe('toMealEntry', () => {
   const now = new Date(2026, 9, 8, 12, 30, 0);
 
-  it("creates one entry per item: 'ai' if unedited, 'ai-edited' if edited", () => {
+  it("logs the whole estimate as one meal: 'ai' if unedited, 'ai-edited' if edited", () => {
     const state = editItem(startReview(estimate), 1, { macros: { ...toast.macros, kcal: 80 } });
-    const entries = toEntries(state, now);
-    expect(entries).toHaveLength(2);
-    expect(entries[0]).toEqual({
-      name: 'Egg',
+    const entry = toMealEntry(state, now);
+    expect(entry).toEqual({
+      name: 'Egg, Toast',
       items: [
         {
           name: 'Egg',
@@ -108,21 +107,18 @@ describe('toEntries', () => {
           source: 'ai',
           savedFoodId: null,
         },
+        {
+          name: 'Toast',
+          quantity: toast.portion,
+          macros: { ...toast.macros, kcal: 80 },
+          source: 'ai-edited',
+          savedFoodId: null,
+        },
       ],
       dayKey: '2026-10-08',
       loggedAt: now.toISOString(),
       mealCategory: 'lunch',
     });
-    expect(entries[1]!.items[0]!.source).toBe('ai-edited');
-    expect(entries[1]!.items[0]!.macros.kcal).toBe(80);
-  });
-
-  it('gives each item a later loggedAt so the list keeps the estimate order', () => {
-    const entries = toEntries(startReview(estimate), now);
-    expect(entries.map((e) => e.loggedAt)).toEqual([
-      now.toISOString(),
-      new Date(now.getTime() + 1).toISOString(),
-    ]);
   });
 });
 
@@ -211,13 +207,13 @@ describe('removeItem / addItem (photo review, US3)', () => {
     expect(state.items[2]).toMatchObject({ ...salad, origin: 'manual', edited: false, flags: [] });
     expect(reviewTotal(state).kcal).toBe(167);
 
-    const entries = toEntries(state, new Date(2026, 9, 8, 12, 0));
-    expect(entries.map((e) => e.items[0]!.source)).toEqual(['ai', 'ai', 'manual']);
+    const entry = toMealEntry(state, new Date(2026, 9, 8, 12, 0));
+    expect(entry.items.map((i) => i.source)).toEqual(['ai', 'ai', 'manual']);
   });
 
   it('an edited manual item stays manual', () => {
     const state = editItem(addItem(startReview(estimate), salad), 2, { name: 'Green salad' });
-    expect(toEntries(state, new Date())[2]!.items[0]!.source).toBe('manual');
+    expect(toMealEntry(state, new Date()).items[2]!.source).toBe('manual');
   });
 
   it('addItem validates values and flags implausible ones', () => {

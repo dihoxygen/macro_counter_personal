@@ -11,6 +11,7 @@ import { MealCategoryField } from '../../src/features/shared/MealCategoryField';
 import { EntryEditor } from '../../src/features/today/EntryEditor';
 import { EntryList } from '../../src/features/today/EntryList';
 import { createTestServices, renderWithServices } from './testServices';
+import { item } from '../../src/test/meals';
 
 const breakfastTime = new Date(2026, 10, 4, 8, 30);
 const macros = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 };
@@ -109,7 +110,7 @@ describe('the logging forms', () => {
     );
   });
 
-  it('gives each item of an estimate its own field', async () => {
+  it('gives the whole estimate one Meal field (feature 009 FR-004)', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn(async () => undefined);
     const item = {
@@ -133,15 +134,19 @@ describe('the logging forms', () => {
       />,
     );
 
-    const toast = within(screen.getByRole('group', { name: 'Toast' })).getByRole('combobox', {
-      name: 'Meal',
-    });
-    expect(toast).toHaveValue('breakfast');
-    await user.selectOptions(toast, 'Lunch');
+    expect(screen.getAllByRole('combobox', { name: 'Meal' })).toHaveLength(1);
+    expect(
+      within(screen.getByRole('group', { name: 'Toast' })).queryByRole('combobox', {
+        name: 'Meal',
+      }),
+    ).toBeNull();
+    const meal = screen.getByRole('combobox', { name: 'Meal' });
+    expect(meal).toHaveValue('breakfast');
+    await user.selectOptions(meal, 'Lunch');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
     const confirmed = (onConfirm.mock.calls as unknown as [[typeof state]])[0][0];
-    expect(confirmed.items.map((i) => i.mealCategory)).toEqual([undefined, 'lunch']);
+    expect(confirmed.mealCategory).toBe('lunch');
   });
 
   it('pre-fills re-logging, and keeps it to the same taps', async () => {
@@ -265,5 +270,45 @@ describe('EntryList', () => {
     await user.click(screen.getByRole('button', { name: /egg/i }));
 
     expect(onSelect).toHaveBeenCalledWith(egg);
+  });
+
+  // Feature 009 T036 (contracts §3): one row per meal, and subtotals that sum meal totals.
+  const lunchMeal = (): LogEntry => ({
+    ...logged('m', 'Chips, Dip, Ham sandwich', 'lunch'),
+    items: [
+      item('Chips', { kcal: 150, proteinG: 2 }),
+      item('Dip', { kcal: 60, proteinG: 1 }),
+      item('Ham sandwich', { kcal: 330, proteinG: 9 }),
+    ],
+  });
+
+  it('shows a meal as one row with its total and how many foods it holds', () => {
+    render(<EntryList entries={[lunchMeal()]} onSelect={() => undefined} />);
+
+    const rows = within(screen.getByRole('list', { name: /entries/i })).getAllByRole('button');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Chips, Dip, Ham sandwich');
+    expect(rows[0]).toHaveTextContent('540 kcal');
+    expect(rows[0]).toHaveTextContent('12 g protein');
+    expect(rows[0]).toHaveTextContent('· 3 foods');
+  });
+
+  it('shows a one-food entry with its amount, as before', () => {
+    render(<EntryList entries={[logged('a', 'Egg', 'breakfast')]} onSelect={() => undefined} />);
+
+    const row = screen.getByRole('button', { name: /egg/i });
+    expect(row).toHaveTextContent('100 g');
+    expect(row).not.toHaveTextContent('foods');
+  });
+
+  it('adds meal totals into the subtotal', () => {
+    render(
+      <EntryList
+        entries={[lunchMeal(), logged('b', 'Soup', 'lunch')]}
+        onSelect={() => undefined}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: /lunch/i })).toHaveTextContent('640');
   });
 });

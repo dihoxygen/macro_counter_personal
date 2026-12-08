@@ -1,4 +1,4 @@
-import { withFood } from '../../src/test/meals';
+import { item, withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -181,5 +181,70 @@ describe('Editing from the Today screen (FR-010)', () => {
     await user.click(screen.getByRole('button', { name: /yes, delete/i }));
     await vi.waitFor(() => expect(protein()).toHaveTextContent('8.5 g'));
     expect(screen.queryByText('Chicken breast')).not.toBeInTheDocument();
+  });
+});
+
+// Feature 009 T037 (contracts §4, FR-007): opening a meal lists its foods and its total.
+describe('Opening a meal', () => {
+  const lunch = (): NewEntry => ({
+    ...yogurt(),
+    name: 'Chips, Dip, Ham sandwich',
+    items: [
+      item(
+        'Chips',
+        { kcal: 150, proteinG: 2, carbsG: 15, fatG: 9.5 },
+        { quantity: { amount: 30, unit: 'g' } },
+      ),
+      item('Dip', { kcal: 60, proteinG: 1, carbsG: 3, fatG: 5 }),
+      item('Ham sandwich', { kcal: 330, proteinG: 9, carbsG: 40, fatG: 13 }),
+    ],
+  });
+
+  it('lists each food with its amount and macros, and the meal total', async () => {
+    await setup(lunch());
+
+    const foods = within(screen.getByRole('list', { name: 'Foods in this meal' })).getAllByRole(
+      'listitem',
+    );
+    expect(foods.map((f) => f.textContent)).toEqual([
+      expect.stringMatching(/Chips.*30 g.*150 kcal.*2 g protein/),
+      expect.stringMatching(/Dip.*100 g.*60 kcal/),
+      expect.stringMatching(/Ham sandwich.*330 kcal.*9 g protein/),
+    ]);
+    expect(screen.getByRole('group', { name: 'Meal total' })).toHaveTextContent(
+      /540 kcal.*12 g protein/,
+    );
+  });
+
+  it('renames the meal and keeps its foods', async () => {
+    const { user, services, saved, onChanged } = await setup(lunch());
+    const name = screen.getByRole('textbox', { name: 'Meal name' });
+    await user.clear(name);
+    await user.type(name, 'Pub lunch');
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const updated = await services.entries.get(saved.id);
+    expect(updated!.name).toBe('Pub lunch');
+    expect(updated!.items).toEqual(saved.items);
+  });
+
+  it('refuses a blank meal name', async () => {
+    const { user, services, saved, onChanged } = await setup(lunch());
+    await user.clear(screen.getByRole('textbox', { name: 'Meal name' }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(screen.getByText('Enter a name.')).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(await services.entries.get(saved.id)).toEqual(saved);
+  });
+
+  it('deletes the whole meal after asking', async () => {
+    const { user, services, saved, onChanged } = await setup(lunch());
+    await user.click(screen.getByRole('button', { name: /^delete$/i }));
+    await user.click(screen.getByRole('button', { name: /yes, delete/i }));
+
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(await services.entries.get(saved.id)).toBeUndefined();
   });
 });

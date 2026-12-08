@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { defaultMealName } from '../../domain/mealEntry';
 import { categoryForTime } from '../../domain/meals';
 import { formatGrams, formatKcal } from '../../domain/nutrition/format';
 import {
@@ -9,13 +10,19 @@ import {
   editItem,
   needsAcceptance,
   reviewTotal,
-  setItemMeal,
+  setMeal,
+  setMealName,
   type ItemPatch,
   type ReviewItem,
   type ReviewState,
 } from '../../domain/review';
-import type { Macros, MealCategory, Quantity, Unit } from '../../domain/types';
-import { entryFieldLabels, parseEntryForm, type EntryFormErrors, type EntryNumberField } from '../shared/entryForm';
+import type { Macros, Quantity, Unit } from '../../domain/types';
+import {
+  entryFieldLabels,
+  parseEntryForm,
+  type EntryFormErrors,
+  type EntryNumberField,
+} from '../shared/entryForm';
 import { FieldError, NumberInput } from '../shared/FormBits';
 import { MealCategoryField } from '../shared/MealCategoryField';
 import { NUMBER_ERROR, parseNonNegative } from '../shared/numberField';
@@ -29,8 +36,14 @@ interface Props {
   now?: () => Date;
 }
 
-/** Review, edit and confirm an AI estimate. Nothing is saved until Confirm (FR-006). */
-export function ReviewEstimate({ initial, onConfirm, onDiscard, onChange, now = () => new Date() }: Props) {
+/** Review, edit and confirm an AI estimate as one meal (feature 009 FR-004). Nothing is saved until Confirm (FR-006). */
+export function ReviewEstimate({
+  initial,
+  onConfirm,
+  onDiscard,
+  onChange,
+  now = () => new Date(),
+}: Props) {
   const [state, setState] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -56,12 +69,25 @@ export function ReviewEstimate({ initial, onConfirm, onDiscard, onChange, now = 
         <span className="badge">AI estimate</span>{' '}
         <span className="muted">Check the values and edit anything that looks wrong.</span>
       </p>
+      <MealCategoryField
+        value={state.mealCategory ?? categoryForTime(now())}
+        onChange={(meal) => apply((s) => setMeal(s, meal))}
+      />
+      {state.items.length > 1 && (
+        <label>
+          Meal name
+          <input
+            value={state.name ?? defaultMealName(state.items)}
+            maxLength={120}
+            autoComplete="off"
+            onChange={(e) => apply((s) => setMealName(s, e.target.value))}
+          />
+        </label>
+      )}
       {state.items.map((item, index) => (
         <ReviewItemCard
           key={index}
           item={item}
-          meal={item.mealCategory ?? categoryForTime(now())}
-          onMeal={(meal) => apply((s) => setItemMeal(s, index, meal))}
           onEdit={(patch) => apply((s) => editItem(s, index, patch))}
           onAccept={() => apply((s) => acceptWarning(s, index))}
           onRemove={() => apply((s) => removeItem(s, index))}
@@ -89,7 +115,12 @@ export function ReviewEstimate({ initial, onConfirm, onDiscard, onChange, now = 
         </div>
       )}
       <div className="row">
-        <button type="button" className="primary" disabled={!canConfirm(state) || saving} onClick={confirm}>
+        <button
+          type="button"
+          className="primary"
+          disabled={!canConfirm(state) || saving}
+          onClick={confirm}
+        >
           Confirm
         </button>
         <button type="button" onClick={onDiscard} disabled={saving}>
@@ -107,15 +138,11 @@ const warnings = {
 
 function ReviewItemCard({
   item,
-  meal,
-  onMeal,
   onEdit,
   onAccept,
   onRemove,
 }: {
   item: ReviewItem;
-  meal: MealCategory;
-  onMeal: (meal: MealCategory) => void;
   onEdit: (patch: ItemPatch) => void;
   onAccept: () => void;
   onRemove: () => void;
@@ -128,7 +155,6 @@ function ReviewItemCard({
         <strong>{item.name}</strong>
         <div className="muted">{item.portionDescription || formatPortion(item.portion)}</div>
       </div>
-      <MealCategoryField value={meal} onChange={onMeal} />
       {editing ? (
         <ItemEditor
           item={item}
@@ -297,7 +323,8 @@ function NewItemForm({
     fatG: '',
   });
   const [errors, setErrors] = useState<EntryFormErrors>({});
-  const set = (key: EntryNumberField) => (value: string) => setValues((s) => ({ ...s, [key]: value }));
+  const set = (key: EntryNumberField) => (value: string) =>
+    setValues((s) => ({ ...s, [key]: value }));
 
   const add = () => {
     const parsed = parseEntryForm(name, unit, values);

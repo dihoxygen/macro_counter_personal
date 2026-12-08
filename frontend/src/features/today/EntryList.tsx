@@ -29,11 +29,7 @@ export function EntryList({
               <li key={entry.id}>
                 <button type="button" className="entry" onClick={() => onSelect(entry)}>
                   <span className="entry-name">{entry.name}</span>
-                  <span className="muted">
-                    {formatQuantity(entry.items[0]!.quantity.amount, entry.items[0]!.quantity.unit)}{' '}
-                    · {formatKcal(entryTotal(entry).kcal)} ·{' '}
-                    {formatGrams(entryTotal(entry).proteinG)} protein
-                  </span>
+                  <span className="muted">{rowDetail(entry)}</span>
                 </button>
               </li>
             ))}
@@ -42,6 +38,18 @@ export function EntryList({
       ))}
     </ul>
   );
+}
+
+/**
+ * A one-food entry shows its amount and macros, as always. A meal shows its total and how many foods it holds
+ * (feature 009, contracts §3).
+ */
+function rowDetail(entry: LogEntry): string {
+  const total = entryTotal(entry);
+  const macros = `${formatKcal(total.kcal)} · ${formatGrams(total.proteinG)} protein`;
+  if (entry.items.length > 1) return `${macros} · ${entry.items.length} foods`;
+  const { amount, unit } = entry.items[0]!.quantity;
+  return `${formatQuantity(amount, unit)} · ${macros}`;
 }
 
 function formatQuantity(amount: number, unit: string): string {

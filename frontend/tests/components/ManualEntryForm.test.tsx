@@ -119,3 +119,96 @@ describe('ManualEntryForm', () => {
     expect((await services.entries.listByDay(today()))[0]!.items[0]!.quantity.amount).toBe(2500);
   });
 });
+
+// Feature 009 T035: several foods, one meal (contracts §2).
+describe('ManualEntryForm with several foods', () => {
+  const addAnother = (user: User) =>
+    user.click(screen.getByRole('button', { name: 'Add another food' }));
+  const list = () => screen.queryByRole('list', { name: 'Foods in this meal' });
+
+  it('moves the food into a list and clears the fields', async () => {
+    const { user } = await setup();
+    await fill(user, valid, 'g');
+    await addAnother(user);
+
+    expect(list()).toHaveTextContent('Greek yogurt');
+    expect(screen.getByLabelText(/food name/i)).toHaveValue('');
+    expect(screen.getByLabelText(/calories/i)).toHaveValue(null);
+  });
+
+  it('shows a meal name and a running total with two or more foods', async () => {
+    const { user } = await setup();
+    await fill(user, valid, 'g');
+    await addAnother(user);
+    expect(screen.queryByRole('textbox', { name: 'Meal name' })).toBeNull();
+
+    await fill(user, { ...valid, name: 'Granola', kcal: '200', protein: '4' }, 'g');
+    await addAnother(user);
+
+    expect(screen.getByRole('textbox', { name: 'Meal name' })).toHaveValue('Greek yogurt, Granola');
+    expect(screen.getByRole('group', { name: 'Meal total' })).toHaveTextContent('300 kcal');
+  });
+
+  it('saves every food, plus the fields, as one meal', async () => {
+    const { user, services, onSaved } = await setup();
+    await fill(user, valid, 'g');
+    await addAnother(user);
+    await fill(user, { ...valid, name: 'Granola', kcal: '200' }, 'g');
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const day = await services.entries.listByDay(today());
+    expect(day).toHaveLength(1);
+    expect(day[0]!.name).toBe('Greek yogurt, Granola');
+    expect(day[0]!.items.map((i) => [i.name, i.source])).toEqual([
+      ['Greek yogurt', 'manual'],
+      ['Granola', 'manual'],
+    ]);
+  });
+
+  it('saves the list alone when the fields are empty, with the name typed', async () => {
+    const { user, services, onSaved } = await setup();
+    await fill(user, valid, 'g');
+    await addAnother(user);
+    await fill(user, { ...valid, name: 'Granola' }, 'g');
+    await addAnother(user);
+    const name = screen.getByRole('textbox', { name: 'Meal name' });
+    await user.clear(name);
+    await user.type(name, 'Parfait');
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const [meal] = await services.entries.listByDay(today());
+    expect(meal!.name).toBe('Parfait');
+    expect(meal!.items).toHaveLength(2);
+  });
+
+  it('edits a listed food in its place, and removes one', async () => {
+    const { user } = await setup();
+    for (const food of ['Rice', 'Beans', 'Salsa']) {
+      await fill(user, { ...valid, name: food }, 'g');
+      await addAnother(user);
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Edit Beans' }));
+    expect(screen.getByLabelText(/food name/i)).toHaveValue('Beans');
+    await fill(user, { name: 'Black beans' });
+    await user.click(screen.getByRole('button', { name: 'Update food' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Salsa' }));
+
+    expect(screen.getByRole('textbox', { name: 'Meal name' })).toHaveValue('Rice, Black beans');
+  });
+
+  it('refuses a 31st food', async () => {
+    const { user } = await setup();
+    for (let i = 0; i < 30; i++) {
+      await fill(user, { ...valid, name: `Food ${i}` }, 'g');
+      await addAnother(user);
+    }
+    await fill(user, { ...valid, name: 'One more' }, 'g');
+    await addAnother(user);
+
+    expect(screen.getByText('A meal can hold up to 30 foods.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/food name/i)).toHaveValue('One more');
+  }, 60_000);
+});

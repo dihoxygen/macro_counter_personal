@@ -15,6 +15,7 @@ import { parseNonNegative } from '../shared/numberField';
 import { FieldError, LargeValuesConfirm, NumberInput } from '../shared/FormBits';
 import { MealCategoryField } from '../shared/MealCategoryField';
 import { EntryHistory } from './EntryHistory';
+import { MealEditor } from './MealEditor';
 
 type MacroField = keyof typeof entryFieldLabels;
 
@@ -25,9 +26,13 @@ interface Props {
 }
 
 /** Edit or delete a logged entry (FR-010). Its dayKey never changes. */
-export function EntryEditor({ entry, onClose, onChanged }: Props) {
+export function EntryEditor(props: Props) {
+  // Feature 009: a meal of several foods has its own editor; a one-food entry edits exactly as it always did.
+  return props.entry.items.length > 1 ? <MealEditor {...props} /> : <FoodEditor {...props} />;
+}
+
+function FoodEditor({ entry, onClose, onChanged }: Props) {
   const services = useServices();
-  // Until meals can be edited food by food (User Story 3), the editor shows a one-food meal's only food.
   const food = entry.items[0]!;
   const [name, setName] = useState(entry.name);
   const [values, setValues] = useState<Record<EntryNumberField, string>>(() =>

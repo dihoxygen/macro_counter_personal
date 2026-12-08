@@ -300,8 +300,9 @@ describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', (
     await vi.waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Review estimate' })).not.toBeInTheDocument(),
     );
-    const entries = await services.entries.listByDay(today());
-    expect(entries.map((e) => [e.name, e.items[0]!.source, e.items[0]!.macros.proteinG])).toEqual([
+    const [meal, ...others] = await services.entries.listByDay(today());
+    expect(others).toEqual([]);
+    expect(meal!.items.map((i) => [i.name, i.source, i.macros.proteinG])).toEqual([
       ['Egg', 'ai-edited', 7],
       ['Side salad', 'manual', 1],
     ]);

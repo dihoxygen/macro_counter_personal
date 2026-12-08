@@ -170,39 +170,39 @@ V1).
 
 ### Tests for User Story 1 (write first, see them fail)
 
-- [ ] T031 [P] [US1] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts` for `defaultMealName(items)`: "names joined by ", ", cut to 120 chars with "…"", order kept, one item gives that item's name, and the result is never empty
-- [ ] T032 [P] [US1] Review tests in `frontend/tests/unit/domain/reviewMeal.test.ts`:
+- [X] T031 [P] [US1] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts` for `defaultMealName(items)`: "names joined by ", ", cut to 120 chars with "…"", order kept, one item gives that item's name, and the result is never empty
+- [X] T032 [P] [US1] Review tests in `frontend/tests/unit/domain/reviewMeal.test.ts`:
   - `toMealEntry(state, now)` returns **one** `NewEntry` with every item in order. Each item's source is `manual` for hand-added, `ai-edited` if edited, otherwise `ai`.
   - `dayKey` is `toDayKey(now)`. `mealCategory` is the `setMeal` value, or `categoryForTime(now)` if none was set.
   - The name is `defaultMealName(items)` unless set.
   - `setMeal` replaces per-item meals and does not reset acceptance.
-- [ ] T033 [P] [US1] Manual meal state tests in `frontend/tests/unit/domain/mealEntry.test.ts`: `addManualFood` / `removeManualFood` / `editManualFood` keep the order, validate with `assertMacros` and `assertNonNegative`, and refuse a 31st food with a `RangeError`. `toManualMealEntry` builds one `NewEntry`
-- [ ] T034 [P] [US1] Component tests in `frontend/tests/components/ReviewEstimate.test.tsx` (contracts/ui-meals.md §1):
+- [X] T033 [P] [US1] Manual meal state tests in `frontend/tests/unit/domain/mealEntry.test.ts`: `addManualFood` / `removeManualFood` / `editManualFood` keep the order, validate with `assertMacros` and `assertNonNegative`, and refuse a 31st food with a `RangeError`. `toManualMealEntry` builds one `NewEntry`
+- [X] T034 [P] [US1] Component tests in `frontend/tests/components/ReviewEstimate.test.tsx` (contracts/ui-meals.md §1):
   - One `meal-category` field for the card.
   - `meal-name` is shown only with 2 or more items, pre-filled with the default name, and follows item edits until the user types in it.
   - Confirm calls `confirmMeal` once, with all items.
-- [ ] T035 [P] [US1] Component tests in `frontend/tests/components/ManualEntryForm.test.tsx` (§2):
+- [X] T035 [P] [US1] Component tests in `frontend/tests/components/ManualEntryForm.test.tsx` (§2):
   - `manual-add-food` moves the current food into the list and clears the fields.
   - List rows have Edit and Remove.
   - With 2 or more foods, a name field and a running total are shown.
   - Save logs one entry with all foods.
   - A 31st food shows "A meal can hold up to 30 foods.".
   - A single food behaves as today.
-- [ ] T036 [P] [US1] Component tests in `frontend/tests/components/DayView.test.tsx` and `Meals.test.tsx` (§3):
+- [X] T036 [P] [US1] Component tests in `frontend/tests/components/DayView.test.tsx` and `Meals.test.tsx` (§3):
   - A meal row shows its name, total kcal and protein, and "· 3 foods".
   - A one-item row shows its name, amount and macros as today.
   - Category subtotals sum the meal totals.
-- [ ] T037 [P] [US1] Component test in `frontend/tests/components/EntryEditor.test.tsx` (§4, FR-007): opening a meal lists each food with its amount and macros, plus the meal total
-- [ ] T038 [P] [US1] E2E in `frontend/tests/e2e/meals.spec.ts`: describe "chips, dip and a ham sandwich" (mocked estimate) and confirm in Lunch. One row appears with the summed total, the day totals rise by exactly that, and opening it lists 3 foods. Reload, and it is still one row
+- [X] T037 [P] [US1] Component test in `frontend/tests/components/EntryEditor.test.tsx` (§4, FR-007): opening a meal lists each food with its amount and macros, plus the meal total
+- [X] T038 [P] [US1] E2E in `frontend/tests/e2e/meals.spec.ts`: describe "chips, dip and a ham sandwich" (mocked estimate) and confirm in Lunch. One row appears with the summed total, the day totals rise by exactly that, and opening it lists 3 foods. Reload, and it is still one row
 
 ### Implementation for User Story 1
 
-- [ ] T039 [US1] Create `frontend/src/domain/mealEntry.ts` with `defaultMealName` and the manual meal state (`addManualFood`, `removeManualFood`, `editManualFood`, `toManualMealEntry`, max 30). Makes T031 and T033 pass
-- [ ] T040 [US1] In `frontend/src/domain/review.ts`, replace `toEntries` and `setItemMeal` with `toMealEntry` and `setMeal`, and add an optional meal `name` to `ReviewState`. Makes T032 pass
-- [ ] T041 [US1] Update `frontend/src/features/add-food/ReviewEstimate.tsx` and `Composer.tsx`: one `MealCategoryField` for the card, a `meal-name` input shown with 2 or more items, and Confirm calling `LogService.confirmMeal` once. Makes T034 pass
-- [ ] T042 [US1] Update `frontend/src/features/add-food/ManualEntryForm.tsx` to the food list from §2, using the manual meal state. Makes T035 pass
-- [ ] T043 [US1] Update `frontend/src/features/today/EntryList.tsx` (one row per entry, "· {n} foods" when n > 1, name truncated to one line) and `frontend/src/features/today/EntryEditor.tsx` (lists a meal's foods and total; one-item entries edit as today). Makes T036 and T037 pass
-- [ ] T044 [US1] Run T038 and fix any gaps
+- [X] T039 [US1] Create `frontend/src/domain/mealEntry.ts` with `defaultMealName` and the manual meal state (`addManualFood`, `removeManualFood`, `editManualFood`, `toManualMealEntry`, max 30). Makes T031 and T033 pass
+- [X] T040 [US1] In `frontend/src/domain/review.ts`, replace `toEntries` and `setItemMeal` with `toMealEntry` and `setMeal`, and add an optional meal `name` to `ReviewState`. Makes T032 pass
+- [X] T041 [US1] Update `frontend/src/features/add-food/ReviewEstimate.tsx` and `Composer.tsx`: one `MealCategoryField` for the card, a `meal-name` input shown with 2 or more items, and Confirm calling `LogService.confirmMeal` once. Makes T034 pass
+- [X] T042 [US1] Update `frontend/src/features/add-food/ManualEntryForm.tsx` to the food list from §2, using the manual meal state. Makes T035 pass
+- [X] T043 [US1] Update `frontend/src/features/today/EntryList.tsx` (one row per entry, "· {n} foods" when n > 1, name truncated to one line) and `frontend/src/features/today/EntryEditor.tsx` (lists a meal's foods and total; one-item entries edit as today). Makes T036 and T037 pass
+- [X] T044 [US1] Run T038 and fix any gaps
 
 **Checkpoint**: MVP. Multi-food logging gives one entry per meal, and totals are correct.
 

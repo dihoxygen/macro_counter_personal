@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { acceptWarning, editItem, setItemMeal, startReview, toEntries } from '../../../src/domain/review';
+import {
+  acceptWarning,
+  addItem,
+  editItem,
+  removeItem,
+  setMeal,
+  setMealName,
+  startReview,
+  toMealEntry,
+} from '../../../src/domain/review';
+
+// Feature 009 T032: confirming an estimate logs one meal, in one category, with every item (FR-004, FR-006).
 
 const estimate = {
   items: [
@@ -21,33 +32,89 @@ const estimate = {
 };
 
 const lunchTime = new Date(2026, 10, 4, 12, 0);
+const start = () => startReview(estimate as never);
+const salad = {
+  name: 'Salad',
+  portion: { amount: 80, unit: 'g' as const },
+  macros: { kcal: 17, proteinG: 1, carbsG: 3, fatG: 0 },
+};
 
-describe('meals in a review', () => {
-  it('pre-fills every item from the time', () => {
-    expect(toEntries(startReview(estimate as never), lunchTime).map((e) => e.mealCategory)).toEqual(['lunch', 'lunch']);
+describe('toMealEntry', () => {
+  it('makes one entry with every item in order', () => {
+    const entry = toMealEntry(start(), lunchTime);
+
+    expect(entry).toEqual({
+      name: 'Egg, Toast',
+      dayKey: '2026-11-04',
+      loggedAt: lunchTime.toISOString(),
+      mealCategory: 'lunch',
+      items: [
+        {
+          name: 'Egg',
+          quantity: { amount: 50, unit: 'g' },
+          macros: estimate.items[0]!.macros,
+          source: 'ai',
+          savedFoodId: null,
+        },
+        {
+          name: 'Toast',
+          quantity: { amount: 30, unit: 'g' },
+          macros: estimate.items[1]!.macros,
+          source: 'ai',
+          savedFoodId: null,
+        },
+      ],
+    });
   });
 
-  it('lets each item have its own meal', () => {
-    const state = setItemMeal(startReview(estimate as never), 1, 'snacks');
+  it("marks each item's source: ai, ai-edited, or manual for one added by hand", () => {
+    const state = addItem(editItem(start(), 1, { name: 'Rye toast' }), salad);
 
-    expect(toEntries(state, lunchTime).map((e) => e.mealCategory)).toEqual(['lunch', 'snacks']);
+    expect(toMealEntry(state, lunchTime).items.map((i) => i.source)).toEqual([
+      'ai',
+      'ai-edited',
+      'manual',
+    ]);
   });
 
-  it('is not a value edit: the item stays unedited and accepted', () => {
-    const accepted = acceptWarning(startReview(estimate as never), 0);
-
-    const state = setItemMeal(accepted, 0, 'dinner');
-
-    expect(state.items[0]).toMatchObject({ edited: false, accepted: true, mealCategory: 'dinner' });
+  it('pre-fills the meal from the time, until one is set', () => {
+    expect(toMealEntry(start(), new Date(2026, 10, 4, 8, 0)).mealCategory).toBe('breakfast');
+    expect(toMealEntry(setMeal(start(), 'snacks'), lunchTime).mealCategory).toBe('snacks');
   });
 
-  it('survives a later edit', () => {
-    const state = editItem(setItemMeal(startReview(estimate as never), 0, 'dinner'), 0, { name: 'Boiled egg' });
-
-    expect(state.items[0]!.mealCategory).toBe('dinner');
+  it('takes a name the user set, and the default name otherwise', () => {
+    expect(toMealEntry(setMealName(start(), '  Breakfast plate '), lunchTime).name).toBe(
+      'Breakfast plate',
+    );
+    expect(toMealEntry(setMealName(start(), '  '), lunchTime).name).toBe('Egg, Toast');
   });
 
-  it('refuses an item that is not there', () => {
-    expect(() => setItemMeal(startReview(estimate as never), 5, 'dinner')).toThrow();
+  it('follows the items in the default name', () => {
+    expect(toMealEntry(removeItem(start(), 0), lunchTime).name).toBe('Toast');
+  });
+
+  it('refuses a review with no items', () => {
+    expect(() => toMealEntry(removeItem(removeItem(start(), 0), 0), lunchTime)).toThrow(RangeError);
+  });
+});
+
+describe('setMeal', () => {
+  it('is not a value edit: items stay unedited and accepted', () => {
+    const state = setMeal(acceptWarning(start(), 0), 'dinner');
+
+    expect(state.items[0]).toMatchObject({ edited: false, accepted: true });
+    expect(state.mealCategory).toBe('dinner');
+  });
+
+  it('survives item edits, removals and additions', () => {
+    const state = addItem(
+      removeItem(
+        editItem(setMeal(setMealName(start(), 'Brunch'), 'dinner'), 0, { name: 'Boiled egg' }),
+        1,
+      ),
+      salad,
+    );
+
+    expect(state).toMatchObject({ mealCategory: 'dinner', name: 'Brunch' });
   });
 });
