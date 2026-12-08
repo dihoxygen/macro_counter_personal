@@ -1,16 +1,18 @@
-import type { DayKey, MealCategory } from '../domain/types';
+import type { DayKey, MealCategory, MealItem } from '../domain/types';
 import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
 
 // UI and domain code use these interfaces only; never IndexedDB directly (Principle III).
 
-/** Every new entry has a meal (FR-020); only entries from before categories existed have none. */
-export type NewEntry = Pick<
-  LogEntry,
-  'dayKey' | 'loggedAt' | 'name' | 'quantity' | 'macros' | 'source' | 'savedFoodId'
-> & { mealCategory: MealCategory };
+/**
+ * A meal of 1–30 foods (feature 009). Every new entry has a meal category (FR-020); only entries from before
+ * categories existed have none.
+ */
+export type NewEntry = Pick<LogEntry, 'dayKey' | 'loggedAt' | 'name' | 'items'> & {
+  mealCategory: MealCategory;
+};
 
-/** dayKey is fixed at creation and can never be changed (travel edge case). */
-export type EntryPatch = Partial<Pick<LogEntry, 'name' | 'quantity' | 'macros' | 'source'>> & {
+/** dayKey is fixed at creation and can never be changed (travel edge case). `items` replaces all the foods. */
+export type EntryPatch = Partial<Pick<LogEntry, 'name' | 'items'>> & {
   /** Never null: an entry cannot go back to Uncategorized (FR-022). */
   mealCategory?: MealCategory;
 };
@@ -28,7 +30,7 @@ export interface EntryRepository {
 
 export interface SavedFoodRepository {
   /** Saves a confirmed food, matching an existing one by normalized name and unit (data-model.md). */
-  upsertFromEntry(entry: NewEntry): Promise<SavedFood>;
+  upsertFromItem(item: MealItem, usedAt: string): Promise<SavedFood>;
   get(id: string): Promise<SavedFood | undefined>;
   listAll(): Promise<SavedFood[]>;
   /** Most used in the 30 days ending on `today` first (FR-029). */

@@ -7,6 +7,12 @@ import { applyMerges, applyPulled, type Merge } from '../data/remoteApply';
 import { refusalFor, type BoundsType } from '../data/syncBounds';
 
 const PUSH_BATCH = 200;
+/**
+ * The server refuses a push over 256 KiB (SyncEndpoints.MaxPushBytes). Meals of up to 30 foods can reach that well
+ * before 200 changes, so a batch also ends at about 240 KiB, leaving room for the envelope (feature 009 research R8).
+ */
+export const PUSH_MAX_BYTES = 240 * 1024;
+const utf8 = new TextEncoder();
 const FIRST_PULL_DONE = 'sync.firstPullDone';
 
 export type RoundOutcome =
@@ -74,7 +80,9 @@ interface InvalidChange {
 
 function invalidChanges(error: ApiError): InvalidChange[] {
   const invalid = error.problem?.invalid;
-  return error.code === 'invalid_request' && Array.isArray(invalid) ? (invalid as InvalidChange[]) : [];
+  return error.code === 'invalid_request' && Array.isArray(invalid)
+    ? (invalid as InvalidChange[])
+    : [];
 }
 
 export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
@@ -96,6 +104,7 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
 
       const sent: OutboxItem[] = [];
       const request: PushRequest = { clientNow: now().toISOString(), changes: [] };
+      let bytes = utf8.encode(JSON.stringify(request)).length;
       for (const item of items) {
         const change = await buildChange(db, item);
         const record = change && recordOf(change);
@@ -103,6 +112,10 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
         if (!change) await ack(db, [item]);
         else if (refusal) await quarantine(db, item.key, refusal);
         else {
+          const size = utf8.encode(JSON.stringify(change)).length + 1;
+          // Whatever does not fit stays queued for the next push of this round.
+          if (request.changes.length > 0 && bytes + size > PUSH_MAX_BYTES) break;
+          bytes += size;
           sent.push(item);
           request.changes.push(change);
         }
@@ -112,7 +125,9 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
       try {
         const response = await api.push(request);
         const merges: Merge[] = response.results.flatMap(({ type, id, status, canonicalId }) =>
-          status === 'merged' && canonicalId && (type === 'food' || type === 'goal' || type === 'calorieGoal')
+          status === 'merged' &&
+          canonicalId &&
+          (type === 'food' || type === 'goal' || type === 'calorieGoal')
             ? [{ type, id, canonicalId }]
             : [],
         );
@@ -148,7 +163,8 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
       if (error.code === 'network') return { kind: 'offline' };
       if (error.code === 'unauthenticated') return { kind: 'signed-out' };
       if (error.code === 'sync_notice_required') return { kind: 'off' };
-      if (error.retryAfterSeconds !== undefined) return { kind: 'failing', retryAfterSeconds: error.retryAfterSeconds };
+      if (error.retryAfterSeconds !== undefined)
+        return { kind: 'failing', retryAfterSeconds: error.retryAfterSeconds };
     }
     return { kind: 'failing' };
   }

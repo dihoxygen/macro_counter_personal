@@ -39,7 +39,14 @@ async function fill(
   if (unit) await user.selectOptions(screen.getByLabelText(/unit/i), unit);
 }
 
-const valid = { name: 'Greek yogurt', amount: '170', kcal: '100', protein: '17', carbs: '6', fat: '0.7' };
+const valid = {
+  name: 'Greek yogurt',
+  amount: '170',
+  kcal: '100',
+  protein: '17',
+  carbs: '6',
+  fat: '0.7',
+};
 
 describe('ManualEntryForm', () => {
   it("saves an entry with source 'manual' for today", async () => {
@@ -51,10 +58,15 @@ describe('ManualEntryForm', () => {
     const [entry] = await services.entries.listByDay(today());
     expect(entry).toMatchObject({
       name: 'Greek yogurt',
-      quantity: { amount: 170, unit: 'g' },
-      macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
-      source: 'manual',
-      savedFoodId: expect.any(String),
+      items: [
+        {
+          name: 'Greek yogurt',
+          quantity: { amount: 170, unit: 'g' },
+          macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
+          source: 'manual',
+          savedFoodId: expect.any(String),
+        },
+      ],
       mealCategory: expect.any(String),
     });
   });
@@ -104,6 +116,6 @@ describe('ManualEntryForm', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
     await user.click(screen.getByRole('button', { name: /save anyway/i }));
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect((await services.entries.listByDay(today()))[0]!.quantity.amount).toBe(2500);
+    expect((await services.entries.listByDay(today()))[0]!.items[0]!.quantity.amount).toBe(2500);
   });
 });

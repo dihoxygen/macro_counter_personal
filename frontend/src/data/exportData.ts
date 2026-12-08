@@ -9,8 +9,8 @@ import type {
 } from './repositories';
 
 const FORMAT = 'macro-counter-export';
-/** 2 from feature 008, which added calorieGoals (research R11). */
-const FORMAT_VERSION = 2;
+/** 2 from feature 008, which added calorieGoals (research R11). 3 from feature 009: entries and versions carry items. */
+const FORMAT_VERSION = 3;
 
 export interface ExportRecords {
   entries: LogEntry[];
@@ -37,7 +37,12 @@ export interface ExportSources {
 
 /** The whole document (FR-036). Values go in as stored, so nothing is rounded. */
 export function buildExport(records: ExportRecords, exportedAt: Date): ExportFile {
-  return { format: FORMAT, formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString(), ...records };
+  return {
+    format: FORMAT,
+    formatVersion: FORMAT_VERSION,
+    exportedAt: exportedAt.toISOString(),
+    ...records,
+  };
 }
 
 export async function readExport(sources: ExportSources, exportedAt: Date): Promise<ExportFile> {
@@ -48,7 +53,10 @@ export async function readExport(sources: ExportSources, exportedAt: Date): Prom
     sources.calorieGoals.listAll(),
     sources.entryVersions.listAll(),
   ]);
-  return buildExport({ entries, savedFoods, proteinGoals, calorieGoals, entryVersions }, exportedAt);
+  return buildExport(
+    { entries, savedFoods, proteinGoals, calorieGoals, entryVersions },
+    exportedAt,
+  );
 }
 
 export function exportFileName(date: Date): string {

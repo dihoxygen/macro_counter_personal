@@ -1,3 +1,4 @@
+import { saveFoodFrom } from '../../src/test/meals';
 import { describe, expect, it } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,10 +18,15 @@ const entry = (name: string): NewEntry => ({
   dayKey: toDayKey(now),
   loggedAt: now.toISOString(),
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 });
 
@@ -44,9 +50,17 @@ describe('changes from another device', () => {
 
   it('reach the quick picks', async () => {
     const { changes, services } = await setup();
-    await renderWithServices(<QuickPicks refreshKey={0} disabled={false} onPick={() => undefined} onMore={() => undefined} />, services);
+    await renderWithServices(
+      <QuickPicks
+        refreshKey={0}
+        disabled={false}
+        onPick={() => undefined}
+        onMore={() => undefined}
+      />,
+      services,
+    );
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['food'])));
 
     expect(await screen.findByRole('button', { name: 'Oats' })).toBeInTheDocument();
@@ -57,7 +71,7 @@ describe('changes from another device', () => {
     await renderWithServices(<RecentFoods onLogged={() => undefined} />, services);
     expect(await screen.findByText(/no saved foods yet/i)).toBeInTheDocument();
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['food'])));
 
     expect(await screen.findByRole('button', { name: /oats/i })).toBeInTheDocument();
@@ -86,7 +100,7 @@ describe('changes from another device', () => {
     await renderWithServices(<RecentFoods onLogged={() => undefined} />, services);
     await screen.findByText(/no saved foods yet/i);
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['version'])));
 
     expect(screen.queryByRole('button', { name: /oats/i })).not.toBeInTheDocument();

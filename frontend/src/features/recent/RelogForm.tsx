@@ -46,10 +46,15 @@ export function RelogForm({ food, onLogged, onBack, backLabel = 'Back to list' }
     await services.log.confirmEntries([
       {
         name: food.name,
-        quantity: scalable ? { amount: parsed, unit: reference.unit } : reference,
-        macros,
-        source: food.source,
-        savedFoodId: food.id,
+        items: [
+          {
+            name: food.name,
+            quantity: scalable ? { amount: parsed, unit: reference.unit } : reference,
+            macros,
+            source: food.source,
+            savedFoodId: food.id,
+          },
+        ],
         dayKey: toDayKey(now),
         loggedAt: now.toISOString(),
         mealCategory: meal,

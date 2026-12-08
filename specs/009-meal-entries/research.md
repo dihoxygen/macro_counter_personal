@@ -104,6 +104,31 @@ v1 { name, quantity, macros, source, savedFoodId, ... }
 **Alternatives considered**: *re-uploading every entry from each device after migrating*: about 2,500 records
 per user per year pushed for nothing, plus a conflict storm across devices. Rejected.
 
+### R4 as built: the expand-window trigger
+
+Implementing T017 showed two gaps in the trigger sketched in data-model.md ("when `items` is null and `name` and
+`kcal` are set"):
+
+- **An edit by the previous app version would be lost.** Its update writes the old columns but leaves `items` as it
+  was, which is not null, so the sketch would never rebuild it, and the meal would keep the food it had before the
+  edit.
+- **A row written by the new app could be rebuilt from stale columns** if those columns were still filled.
+
+What was built instead (`macro_data.entry_items_from_legacy()`, `before insert or update` on both tables):
+
+1. The new app always clears the eight single-food columns on every write. So a non-null `kcal` means the previous
+   version wrote the row.
+2. If `deleted_at` is set, `items` becomes null (007 R16).
+3. Otherwise, if `kcal` is set and either the row is inserted with `items` null, or it is updated and `items` did not
+   change, `items` is rebuilt from the old columns and `schema_version` becomes 2.
+
+The back-fill leaves the old columns filled, so the previous version can still read every row during the window.
+The `items` check is `case when jsonb_typeof(items) = 'array' then jsonb_array_length(items) between 1 and 30 else
+false end`, because `jsonb_array_length` raises on a non-array instead of returning false. `entry_versions.items` is
+`not null` after the back-fill. Down refuses while any meal holds more than one food; otherwise it restores the old
+columns from `items->0`, removes the trigger, and keeps no column defaults. Tests:
+`MealEntriesMigrationTests.cs`.
+
 ## R5. What one meal is (FR-004, Clarification Q1 = A)
 
 **Decision**: one logging action is one meal entry.

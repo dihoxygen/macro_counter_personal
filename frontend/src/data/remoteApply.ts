@@ -5,14 +5,22 @@ import { syncTransaction, type Db, type OutboxKey, type SyncTransaction } from '
 const VERSION_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const KEY_PREFIX = { entry: 'entry', food: 'food', goal: 'goal', calorieGoal: 'calorieGoal' } as const;
+const KEY_PREFIX = {
+  entry: 'entry',
+  food: 'food',
+  goal: 'goal',
+  calorieGoal: 'calorieGoal',
+} as const;
 
 /** Each goal kind keeps one record per day in its own store (008 research R4). */
 const GOAL_STORE = { goal: 'proteinGoals', calorieGoal: 'calorieGoals' } as const;
 type GoalType = keyof typeof GOAL_STORE;
 
 function isPending(tx: SyncTransaction, type: keyof typeof KEY_PREFIX, id: string) {
-  return tx.objectStore('outbox').getKey(`${KEY_PREFIX[type]}:${id}`).then((key) => key !== undefined);
+  return tx
+    .objectStore('outbox')
+    .getKey(`${KEY_PREFIX[type]}:${id}`)
+    .then((key) => key !== undefined);
 }
 
 /**
@@ -42,7 +50,10 @@ export async function applyPulled(
     } else if (!(await isPending(tx, change.type, change.record.id))) {
       if (change.type === 'entry') await tx.objectStore('entries').put(change.record);
       else if (change.type === 'food') await tx.objectStore('savedFoods').put(change.record);
-      else if (!(await replaceGoalForDay(tx, change.type, change.record.id, change.record.effectiveFrom))) continue;
+      else if (
+        !(await replaceGoalForDay(tx, change.type, change.record.id, change.record.effectiveFrom))
+      )
+        continue;
       else if (change.type === 'goal') await tx.objectStore('proteinGoals').put(change.record);
       else await tx.objectStore('calorieGoals').put(change.record);
       touched.add(change.type);
@@ -60,7 +71,12 @@ export async function applyPulled(
  * A day holds one goal, and the index enforces it. A pulled goal replaces a local one under another id, unless that
  * one is still waiting to be pushed: the push merges them first (research R4).
  */
-async function replaceGoalForDay(tx: SyncTransaction, type: GoalType, id: string, effectiveFrom: string): Promise<boolean> {
+async function replaceGoalForDay(
+  tx: SyncTransaction,
+  type: GoalType,
+  id: string,
+  effectiveFrom: string,
+): Promise<boolean> {
   const goals = tx.objectStore(GOAL_STORE[type]);
   const local = await goals.index('effectiveFrom').get(effectiveFrom);
   if (!local || local.id === id) return true;
@@ -87,7 +103,11 @@ export interface Merge {
 }
 
 /** The server merged records by natural key: this device moves to the canonical ids, in one transaction (research R4). */
-export async function applyMerges(db: Db, merges: readonly Merge[], changes: Changes): Promise<void> {
+export async function applyMerges(
+  db: Db,
+  merges: readonly Merge[],
+  changes: Changes,
+): Promise<void> {
   if (merges.length === 0) return;
   const tx = syncTransaction(db);
   const foodIds = new Map<string, string>();
@@ -118,8 +138,15 @@ export async function applyMerges(db: Db, merges: readonly Merge[], changes: Cha
     for (const store of ['entries', 'entryVersions'] as const) {
       const records = tx.objectStore(store);
       for (const record of await records.getAll()) {
-        const canonical = record.savedFoodId === null ? undefined : foodIds.get(record.savedFoodId);
-        if (canonical !== undefined) await records.put({ ...record, savedFoodId: canonical } as never);
+        // Each food of a meal links on its own (feature 009).
+        let changed = false;
+        const items = record.items.map((item) => {
+          const canonical = item.savedFoodId === null ? undefined : foodIds.get(item.savedFoodId);
+          if (canonical === undefined) return item;
+          changed = true;
+          return { ...item, savedFoodId: canonical };
+        });
+        if (changed) await records.put({ ...record, items } as never);
       }
     }
   }

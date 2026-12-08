@@ -1,5 +1,5 @@
-import { sumMacros } from './nutrition/totals';
-import type { Macros, MealCategory } from './types';
+import { entryTotal, sumMacros } from './nutrition/totals';
+import type { Macros, MealCategory, MealItem } from './types';
 
 export const MEAL_LABELS: Record<MealCategory, string> = {
   breakfast: 'Breakfast',
@@ -11,7 +11,13 @@ export const MEAL_LABELS: Record<MealCategory, string> = {
 export const UNCATEGORIZED_LABEL = 'Uncategorized';
 
 /** The order of the day (FR-023). Null, for entries from before categories existed, comes last. */
-const GROUP_ORDER: readonly (MealCategory | null)[] = ['breakfast', 'lunch', 'dinner', 'snacks', null];
+const GROUP_ORDER: readonly (MealCategory | null)[] = [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snacks',
+  null,
+];
 
 export const MEAL_CATEGORIES = GROUP_ORDER.filter((category) => category !== null);
 
@@ -32,13 +38,13 @@ export interface MealGroup<T> {
 }
 
 /** A day's entries by meal, with a subtotal each. Empty meals are left out (FR-023). */
-export function groupByCategory<T extends { mealCategory: MealCategory | null; macros: Macros }>(
-  entries: readonly T[],
-): MealGroup<T>[] {
+export function groupByCategory<
+  T extends { mealCategory: MealCategory | null; items: readonly MealItem[] },
+>(entries: readonly T[]): MealGroup<T>[] {
   return GROUP_ORDER.flatMap((category) => {
     const inMeal = entries.filter((entry) => entry.mealCategory === category);
     if (inMeal.length === 0) return [];
     const label = category === null ? UNCATEGORIZED_LABEL : MEAL_LABELS[category];
-    return [{ category, label, entries: inMeal, subtotal: sumMacros(inMeal.map((entry) => entry.macros)) }];
+    return [{ category, label, entries: inMeal, subtotal: sumMacros(inMeal.map(entryTotal)) }];
   });
 }

@@ -1,3 +1,4 @@
+import { foodPatch } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,10 +16,15 @@ const on = (dayKey: string, kcal: number, proteinG: number): NewEntry => ({
   dayKey,
   loggedAt: `${dayKey}T08:00:00.000Z`,
   name: 'Food',
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal, proteinG, carbsG: 10, fatG: 2 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Food',
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal, proteinG, carbsG: 10, fatG: 2 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -26,7 +32,10 @@ async function setup(): Promise<Services> {
   return createTestServices({ changes: createChanges(), now: () => now });
 }
 
-const rows = () => within(screen.getByRole('table', { name: /daily values/i })).getAllByRole('row').slice(1);
+const rows = () =>
+  within(screen.getByRole('table', { name: /daily values/i }))
+    .getAllByRole('row')
+    .slice(1);
 
 describe('TrendsView', () => {
   it('starts on 7 days, ending today', async () => {
@@ -35,7 +44,9 @@ describe('TrendsView', () => {
 
     await renderWithServices(<TrendsView />, services);
 
-    expect(await screen.findByRole('button', { name: '7 days', pressed: true })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: '7 days', pressed: true }),
+    ).toBeInTheDocument();
     expect(rows()).toHaveLength(7);
   });
 
@@ -47,11 +58,15 @@ describe('TrendsView', () => {
     await screen.findByRole('table', { name: /daily values/i });
 
     await user.click(screen.getByRole('button', { name: '30 days' }));
-    expect(await screen.findByRole('button', { name: '30 days', pressed: true })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: '30 days', pressed: true }),
+    ).toBeInTheDocument();
     expect(rows()).toHaveLength(30);
 
     await user.click(screen.getByRole('button', { name: '90 days' }));
-    expect(await screen.findByRole('button', { name: '90 days', pressed: true })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: '90 days', pressed: true }),
+    ).toBeInTheDocument();
     expect(rows()).toHaveLength(90);
   });
 
@@ -118,7 +133,10 @@ describe('TrendsView', () => {
   it('matches the day: a change to a past entry shows when reopened', async () => {
     const services = await setup();
     const entry = await services.entries.create(on('2026-11-03', 100, 10));
-    await services.entries.update(entry.id, { macros: { kcal: 250, proteinG: 25, carbsG: 10, fatG: 2 } });
+    await services.entries.update(
+      entry.id,
+      foodPatch(entry, { macros: { kcal: 250, proteinG: 25, carbsG: 10, fatG: 2 } }),
+    );
     await services.entries.create(on(TODAY, 900, 90));
 
     await renderWithServices(<TrendsView />, services);

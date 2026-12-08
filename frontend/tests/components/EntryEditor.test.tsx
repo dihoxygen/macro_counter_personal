@@ -1,3 +1,4 @@
+import { withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,10 +14,15 @@ const yogurt = (): NewEntry => ({
   dayKey: today(),
   loggedAt: new Date().toISOString(),
   name: 'Greek yogurt',
-  quantity: { amount: 170, unit: 'g' },
-  macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
-  source: 'ai',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Greek yogurt',
+      quantity: { amount: 170, unit: 'g' },
+      macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
+      source: 'ai',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -26,7 +32,10 @@ async function setup(entry: NewEntry = yogurt()) {
   const saved = await services.entries.create(entry);
   const onClose = vi.fn();
   const onChanged = vi.fn();
-  await renderWithServices(<EntryEditor entry={saved} onClose={onClose} onChanged={onChanged} />, services);
+  await renderWithServices(
+    <EntryEditor entry={saved} onClose={onClose} onChanged={onChanged} />,
+    services,
+  );
   return { user, services, saved, onClose, onChanged };
 }
 
@@ -46,9 +55,9 @@ describe('EntryEditor', () => {
 
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
     const updated = await services.entries.get(saved.id);
-    expect(updated!.quantity).toEqual({ amount: 85, unit: 'g' });
-    expect(updated!.macros).toEqual({ kcal: 50, proteinG: 8.5, carbsG: 3, fatG: 0.35 });
-    expect(updated!.source).toBe('ai');
+    expect(updated!.items[0]!.quantity).toEqual({ amount: 85, unit: 'g' });
+    expect(updated!.items[0]!.macros).toEqual({ kcal: 50, proteinG: 8.5, carbsG: 3, fatG: 0.35 });
+    expect(updated!.items[0]!.source).toBe('ai');
     expect(updated!.dayKey).toBe(saved.dayKey);
   });
 
@@ -60,19 +69,21 @@ describe('EntryEditor', () => {
 
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
     const updated = await services.entries.get(saved.id);
-    expect(updated!.macros.proteinG).toBe(20);
-    expect(updated!.macros.kcal).toBe(112);
-    expect(updated!.source).toBe('ai-edited');
+    expect(updated!.items[0]!.macros.proteinG).toBe(20);
+    expect(updated!.items[0]!.macros.kcal).toBe(112);
+    expect(updated!.items[0]!.source).toBe('ai-edited');
     expect(updated!.dayKey).toBe(saved.dayKey);
   });
 
   it("keeps a 'manual' source as 'manual' after editing", async () => {
-    const { user, services, saved, onChanged } = await setup({ ...yogurt(), source: 'manual' });
+    const { user, services, saved, onChanged } = await setup(
+      withFood(yogurt(), { source: 'manual' }),
+    );
     await setField(user, /protein/i, '18');
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect((await services.entries.get(saved.id))!.source).toBe('manual');
+    expect((await services.entries.get(saved.id))!.items[0]!.source).toBe('manual');
   });
 
   it('applies the same validation as manual entry', async () => {
@@ -124,7 +135,12 @@ describe('EntryEditor', () => {
   });
 
   it('does not rescale an entry whose amount is 0', async () => {
-    const { user } = await setup({ ...yogurt(), quantity: { amount: 0, unit: 'g' }, macros: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } });
+    const { user } = await setup(
+      withFood(yogurt(), {
+        quantity: { amount: 0, unit: 'g' },
+        macros: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+      }),
+    );
     await setField(user, /amount/i, '100');
     expect(screen.getByLabelText(/protein/i)).toHaveValue(0);
   });
@@ -135,13 +151,16 @@ describe('Editing from the Today screen (FR-010)', () => {
     const user = userEvent.setup();
     const services = await createTestServices();
     await services.entries.create({ ...yogurt(), loggedAt: '2026-10-08T07:00:00.000Z' });
-    await services.entries.create({
-      ...yogurt(),
-      name: 'Chicken breast',
-      loggedAt: '2026-10-08T12:00:00.000Z',
-      quantity: { amount: 150, unit: 'g' },
-      macros: { kcal: 248, proteinG: 46.5, carbsG: 0, fatG: 5.4 },
-    });
+    await services.entries.create(
+      withFood(
+        { ...yogurt(), loggedAt: '2026-10-08T12:00:00.000Z' },
+        {
+          name: 'Chicken breast',
+          quantity: { amount: 150, unit: 'g' },
+          macros: { kcal: 248, proteinG: 46.5, carbsG: 0, fatG: 5.4 },
+        },
+      ),
+    );
     await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
     const totals = await screen.findByRole('region', { name: /totals/i });
     const protein = () => within(totals).getByRole('group', { name: 'Protein' });

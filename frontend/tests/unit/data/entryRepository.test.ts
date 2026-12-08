@@ -1,3 +1,4 @@
+import { firstItem, foodPatch, item } from '../../../src/test/meals';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
@@ -10,10 +11,15 @@ const banana: NewEntry = {
   dayKey: '2026-10-08',
   loggedAt: '2026-10-08T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 118, unit: 'g' },
-  macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
-  source: 'ai',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 118, unit: 'g' },
+      macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
+      source: 'ai',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 };
 
@@ -30,7 +36,7 @@ describe('IdbEntryRepository.create', () => {
     expect(entry.id).toMatch(UUID_V4);
     expect(entry.createdAt).toMatch(ISO_UTC);
     expect(entry.updatedAt).toBe(entry.createdAt);
-    expect(entry.schemaVersion).toBe(1);
+    expect(entry.schemaVersion).toBe(2);
     expect(entry).toMatchObject(banana);
     expect(await repo.get(entry.id)).toEqual(entry);
   });
@@ -45,10 +51,18 @@ describe('IdbEntryRepository.create', () => {
     ['an empty name', { name: '' }],
     ['a whitespace-only name', { name: '   ' }],
     ['a name over 120 characters', { name: 'x'.repeat(121) }],
-    ['negative protein', { macros: { ...banana.macros, proteinG: -1 } }],
-    ['NaN kcal', { macros: { ...banana.macros, kcal: Number.NaN } }],
-    ['an Infinity amount', { quantity: { amount: Number.POSITIVE_INFINITY, unit: 'g' } }],
-    ['a bad unit', { quantity: { amount: 1, unit: 'oz' } }],
+    [
+      'negative protein',
+      foodPatch(banana, { macros: { ...firstItem(banana).macros, proteinG: -1 } }),
+    ],
+    ['NaN kcal', foodPatch(banana, { macros: { ...firstItem(banana).macros, kcal: Number.NaN } })],
+    [
+      'an Infinity amount',
+      foodPatch(banana, { quantity: { amount: Number.POSITIVE_INFINITY, unit: 'g' } }),
+    ],
+    ['a bad unit', foodPatch(banana, { quantity: { amount: 1, unit: 'oz' as never } })],
+    ['a meal with no foods', { items: [] }],
+    ['a meal of 31 foods', { items: Array.from({ length: 31 }, (_, i) => item(`Food ${i}`)) }],
     ['a bad dayKey', { dayKey: '2026-10-8' }],
   ])('rejects %s instead of clamping it', async (_label, patch) => {
     await expect(repo.create({ ...banana, ...patch } as NewEntry)).rejects.toThrow();
@@ -75,12 +89,14 @@ describe('IdbEntryRepository.update', () => {
     const entry = await repo.create(banana);
     await new Promise((r) => setTimeout(r, 5));
     const updated = await repo.update(entry.id, {
-      macros: { ...banana.macros, proteinG: 2 },
-      source: 'ai-edited',
+      ...foodPatch(entry, {
+        macros: { ...firstItem(banana).macros, proteinG: 2 },
+        source: 'ai-edited',
+      }),
       dayKey: '1999-01-01',
     } as never);
-    expect(updated.macros.proteinG).toBe(2);
-    expect(updated.source).toBe('ai-edited');
+    expect(firstItem(updated).macros.proteinG).toBe(2);
+    expect(firstItem(updated).source).toBe('ai-edited');
     expect(updated.dayKey).toBe('2026-10-08');
     expect(updated.id).toBe(entry.id);
     expect(updated.createdAt).toBe(entry.createdAt);
@@ -91,7 +107,10 @@ describe('IdbEntryRepository.update', () => {
   it('rejects invalid values', async () => {
     const entry = await repo.create(banana);
     await expect(
-      repo.update(entry.id, { macros: { ...banana.macros, fatG: -2 } }),
+      repo.update(
+        entry.id,
+        foodPatch(entry, { macros: { ...firstItem(banana).macros, fatG: -2 } }),
+      ),
     ).rejects.toThrow();
     expect(await repo.get(entry.id)).toEqual(entry);
   });

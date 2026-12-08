@@ -1,9 +1,16 @@
 import type { LogEntry } from '../../data/records';
 import { groupByCategory } from '../../domain/meals';
 import { formatGrams, formatKcal } from '../../domain/nutrition/format';
+import { entryTotal } from '../../domain/nutrition/totals';
 
 /** The day by meal, each with a subtotal (FR-023). The day's own total stays in the totals panel. */
-export function EntryList({ entries, onSelect }: { entries: LogEntry[]; onSelect: (entry: LogEntry) => void }) {
+export function EntryList({
+  entries,
+  onSelect,
+}: {
+  entries: LogEntry[];
+  onSelect: (entry: LogEntry) => void;
+}) {
   if (entries.length === 0) {
     return <p className="muted">Nothing logged yet.</p>;
   }
@@ -23,8 +30,9 @@ export function EntryList({ entries, onSelect }: { entries: LogEntry[]; onSelect
                 <button type="button" className="entry" onClick={() => onSelect(entry)}>
                   <span className="entry-name">{entry.name}</span>
                   <span className="muted">
-                    {formatQuantity(entry.quantity.amount, entry.quantity.unit)} · {formatKcal(entry.macros.kcal)} ·{' '}
-                    {formatGrams(entry.macros.proteinG)} protein
+                    {formatQuantity(entry.items[0]!.quantity.amount, entry.items[0]!.quantity.unit)}{' '}
+                    · {formatKcal(entryTotal(entry).kcal)} ·{' '}
+                    {formatGrams(entryTotal(entry).proteinG)} protein
                   </span>
                 </button>
               </li>
@@ -38,5 +46,7 @@ export function EntryList({ entries, onSelect }: { entries: LogEntry[]; onSelect
 
 function formatQuantity(amount: number, unit: string): string {
   const rounded = Math.round(amount * 10) / 10;
-  return unit === 'serving' ? `${rounded} serving${rounded === 1 ? '' : 's'}` : `${rounded} ${unit}`;
+  return unit === 'serving'
+    ? `${rounded} serving${rounded === 1 ? '' : 's'}`
+    : `${rounded} ${unit}`;
 }

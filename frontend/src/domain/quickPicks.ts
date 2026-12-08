@@ -3,8 +3,9 @@ import type { DayKey } from './types';
 
 export const QUICK_PICK_WINDOW_DAYS = 30;
 
+/** A logged meal: each of its foods linked to a saved food is one use of that food (feature 009). */
 interface FoodUse {
-  savedFoodId: string | null;
+  items: readonly { savedFoodId: string | null }[];
   dayKey: DayKey;
   loggedAt: string;
 }
@@ -28,13 +29,16 @@ export function rankQuickPicks<T extends { id: string; lastUsedAt: string }>(
 ): T[] {
   const from = quickPickWindowStart(today);
   const uses = new Map<string, { count: number; latest: string }>();
-  for (const { savedFoodId, dayKey, loggedAt } of entries) {
-    if (savedFoodId === null || dayKey < from || dayKey > today) continue;
-    const seen = uses.get(savedFoodId);
-    uses.set(savedFoodId, {
-      count: (seen?.count ?? 0) + 1,
-      latest: seen === undefined || loggedAt > seen.latest ? loggedAt : seen.latest,
-    });
+  for (const { items, dayKey, loggedAt } of entries) {
+    if (dayKey < from || dayKey > today) continue;
+    for (const { savedFoodId } of items) {
+      if (savedFoodId === null) continue;
+      const seen = uses.get(savedFoodId);
+      uses.set(savedFoodId, {
+        count: (seen?.count ?? 0) + 1,
+        latest: seen === undefined || loggedAt > seen.latest ? loggedAt : seen.latest,
+      });
+    }
   }
 
   const rank = (food: T) => {
@@ -45,7 +49,9 @@ export function rankQuickPicks<T extends { id: string; lastUsedAt: string }>(
   return [...foods].sort((a, b) => {
     const [first, second] = [rank(a), rank(b)];
     return (
-      second.count - first.count || second.latest.localeCompare(first.latest) || a.id.localeCompare(b.id)
+      second.count - first.count ||
+      second.latest.localeCompare(first.latest) ||
+      a.id.localeCompare(b.id)
     );
   });
 }

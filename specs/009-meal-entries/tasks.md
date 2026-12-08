@@ -83,36 +83,37 @@ depends on this. When the phase is done, the app behaves exactly as today, but e
   - Pull never returns v1 entries or versions.
   - Each item's `savedFoodId` that names a saved-food alias is rewritten to the canonical ID (007 R4).
   - A delete scrubs `items` to null on the tombstone.
+  > T007/T008 as built: both sets of tests were written together in `backend/MacroCounter.Api.Tests/Sync/SyncMealTests.cs`, and the existing push, pull, conflict and history tests were moved to the meal shape in place.
 - [X] T008 [P] Conflict and history tests in `backend/MacroCounter.Api.Tests/Sync/SyncConflictTests.cs` and `SyncHistoryTests.cs`:
   - Two devices edit different items of the same meal. The later corrected edit wins **whole** (no mixed items), and the loser is kept as an `edit` version with its items.
   - Restore brings back the whole meal (007 R15 table unchanged).
 - [X] T009 [P] Sentinel scan in `backend/MacroCounter.Api.Tests/Audit/SecretScanTests.cs` (the existing sentinel scan): seed the sentinel food name **inside an item** of a pushed meal, including a rejected push, and assert it appears in no log line, problem body or audit row
-- [ ] T010 [P] Device record and bounds tests in `frontend/tests/unit/data/syncBounds.test.ts` and `frontend/tests/unit/domain/types.test.ts`: every `bounds.json` case gives the same result on the device as on the server, and `MealItemSchema` and `LogEntrySchema` (v2) reject an empty `items`, 31 items or an extra item key
-- [ ] T011 [P] IndexedDB migration tests in `frontend/tests/unit/data/schemaV4.test.ts`: open a v3 database seeded with entries, versions, outbox items and a quarantined entry, then upgrade to v4. Check:
+- [X] T010 [P] Device record and bounds tests in `frontend/tests/unit/data/syncBounds.test.ts` and `frontend/tests/unit/domain/types.test.ts`: every `bounds.json` case gives the same result on the device as on the server, and `MealItemSchema` and `LogEntrySchema` (v2) reject an empty `items`, 31 items or an extra item key
+- [X] T011 [P] IndexedDB migration tests in `frontend/tests/unit/data/schemaV4.test.ts`: open a v3 database seeded with entries, versions, outbox items and a quarantined entry, then upgrade to v4. Check:
   - Every entry and version matches `meal-conversion.json`.
   - `id`, `versionId` and `updatedAt` are unchanged.
   - **The outbox is unchanged** (no new items).
   - The quarantined record is converted and still quarantined.
   - `calorieGoals` and the other stores are untouched.
-- [ ] T012 [P] Nutrition tests in `frontend/tests/unit/domain/nutrition/totals.test.ts`:
+- [X] T012 [P] Nutrition tests in `frontend/tests/unit/domain/nutrition/totals.test.ts`:
   - `entryTotal(entry)` equals `sumMacros(entry.items.map(i => i.macros))`.
   - Reference values: the contract's example meal (Chips 150/2/15/9.5, Dip 60/1/3/5, Ham sandwich 330/9/40/13) gives 540 kcal and 12 g protein. A one-item meal equals its item. 30 items sum exactly.
   - Property: a day's total = Σ `entryTotal` = Σ all items.
   - Throws on an empty `items`. Values are full precision, with no rounding.
-- [ ] T013 [P] Update consumer tests so they build entries with `items` and still pass with unchanged expected values:
+- [X] T013 [P] Update consumer tests so they build entries with `items` and still pass with unchanged expected values:
   - `frontend/tests/unit/domain/mealGroups.test.ts` (subtotals via `entryTotal`)
   - `frontend/tests/unit/domain/nutrition/trends.test.ts` and the goal progress test (`proteinProgress.test.ts` before 008, its 008 successor after) (`buildTrend` and `goalProgress` use `entryTotal`)
   - `frontend/tests/unit/domain/quickPicks.test.ts`: one use per item with a `savedFoodId`, so a meal with 2 linked foods counts once for each
-- [ ] T014 [P] Repository and service tests in `frontend/tests/unit/data/entryRepository.test.ts`, `syncWrites.test.ts` and `logService.test.ts`:
+- [X] T014 [P] Repository and service tests in `frontend/tests/unit/data/entryRepository.test.ts`, `syncWrites.test.ts` and `logService.test.ts`:
   - Create, update and delete of a meal write the record, its version and the outbox item in one transaction.
   - An update that changes only one item's amount counts as a change (deep compare), and an identical `items` writes nothing.
   - `LogService.confirmMeal(entry)` upserts one saved food per item and stores each item's `savedFoodId`, then creates **one** entry.
-- [ ] T015 [P] Push batching test in `frontend/tests/unit/sync/syncEngine.test.ts`: an outbox of 200 meals of 30 items each is sent in several pushes, each ≤ 200 changes and ≤ 240 KiB serialized, and none is rejected for size. Small backlogs still go in one push
-- [ ] T016 [P] Export test in `frontend/tests/unit/data/exportData.test.ts`: `formatVersion` is 3, and entries and versions are exported as stored with `items`. `calorieGoals` (from 008) are still included
+- [X] T015 [P] Push batching test in `frontend/tests/unit/sync/syncEngine.test.ts`: an outbox of 200 meals of 30 items each is sent in several pushes, each ≤ 200 changes and ≤ 240 KiB serialized, and none is rejected for size. Small backlogs still go in one push
+- [X] T016 [P] Export test in `frontend/tests/unit/data/exportData.test.ts`: `formatVersion` is 3, and entries and versions are exported as stored with `items`. `calorieGoals` (from 008) are still included
 
 ### Implementation for Foundational
 
-- [X] T017 Add the EF migration `backend/MacroCounter.Api/Data/Migrations/<ts>_MealEntries.cs` (its timestamp must sort after `20261120200910_CalorieGoals`), following data-model.md "Migration `<ts>_MealEntries`" steps 1–5:
+- [X] T017 (as built: `20261207224349_MealEntries`; the expand-window trigger differs from the sketch below, see research R4 "As built") Add the EF migration `backend/MacroCounter.Api/Data/Migrations/<ts>_MealEntries.cs` (its timestamp must sort after `20261120200910_CalorieGoals`), following data-model.md "Migration `<ts>_MealEntries`" steps 1–5:
   - Add `items jsonb null` to both tables, back-fill with `jsonb_build_array(jsonb_build_object(...))` and set `schema_version = 2` without touching `revision` or `effective_at`.
   - Make the 8 old columns nullable. Replace the live-row check (when `deleted_at is null`, require `name`, `day_key`, `logged_at`, `items` and `version_id`), and add `jsonb_typeof(items) = 'array' and jsonb_array_length(items) between 1 and 30`. `entry_versions` requires `items`.
   - Add trigger function `macro_data.entry_items_from_legacy()` (`before insert or update`; when `items` is null and `name` and `kcal` are set, build `items` and set `schema_version = 2`).
@@ -132,11 +133,11 @@ depends on this. When the phase is done, the app behaves exactly as today, but e
 
   Makes T007 and T008 pass
 - [X] T021 Confirm that `Sync/SyncEndpoints.cs` and logging never serialize request bodies, and make T009 pass (expected: no code change, beyond any logging found)
-- [ ] T022 [P] Add `MealItemSchema` (strict: `name`, `quantity`, `macros`, `source`, `savedFoodId`) to `frontend/src/domain/types.ts`, and change `frontend/src/data/records.ts` to entry and version v2: `items: z.array(MealItemSchema).min(1).max(30)`, removing top-level `quantity`, `macros`, `source` and `savedFoodId`
-- [ ] T023 Update `frontend/src/data/syncBounds.ts` for the v2 entry and version shapes and the per-type schema version. Split `RECORD_SCHEMA_VERSION` in `frontend/src/data/db.ts` into `ENTRY_SCHEMA_VERSION = 2` (entries, versions) and `RECORD_SCHEMA_VERSION = 1` (foods, goals, calorie goals). Makes T010 pass
-- [ ] T024 Add the IndexedDB **v4** migration to `frontend/src/data/db.ts` (`SCHEMA_VERSION = 4`). Rewrite every `entries` and `entryVersions` record in place per research R4, in the upgrade transaction, writing **no outbox items**. Put the pure conversion `toMealRecord(v1)` in `frontend/src/data/mealConversion.ts` so tests can import it. Makes T011 pass
-- [ ] T025 Add `entryTotal` to `frontend/src/domain/nutrition/totals.ts` (throws `RangeError` on empty `items`). Makes T012 pass
-- [ ] T026 Switch every total to `entryTotal`, so that T013 passes with unchanged expected values:
+- [X] T022 [P] Add `MealItemSchema` (strict: `name`, `quantity`, `macros`, `source`, `savedFoodId`) to `frontend/src/domain/types.ts`, and change `frontend/src/data/records.ts` to entry and version v2: `items: z.array(MealItemSchema).min(1).max(30)`, removing top-level `quantity`, `macros`, `source` and `savedFoodId`
+- [X] T023 Update `frontend/src/data/syncBounds.ts` for the v2 entry and version shapes and the per-type schema version. Split `RECORD_SCHEMA_VERSION` in `frontend/src/data/db.ts` into `ENTRY_SCHEMA_VERSION = 2` (entries, versions) and `RECORD_SCHEMA_VERSION = 1` (foods, goals, calorie goals). Makes T010 pass
+- [X] T024 Add the IndexedDB **v4** migration to `frontend/src/data/db.ts` (`SCHEMA_VERSION = 4`). Rewrite every `entries` and `entryVersions` record in place per research R4, in the upgrade transaction, writing **no outbox items**. Put the pure conversion `toMealRecord(v1)` in `frontend/src/data/mealConversion.ts` so tests can import it. Makes T011 pass
+- [X] T025 Add `entryTotal` to `frontend/src/domain/nutrition/totals.ts` (throws `RangeError` on empty `items`). Makes T012 pass
+- [X] T026 Switch every total to `entryTotal`, so that T013 passes with unchanged expected values:
   - `groupByCategory` in `frontend/src/domain/meals.ts`
   - `buildTrend` in `frontend/src/domain/nutrition/trends.ts`
   - `frontend/src/domain/nutrition/goalProgress.ts`
@@ -146,10 +147,10 @@ depends on this. When the phase is done, the app behaves exactly as today, but e
   - `rankQuickPicks` in `frontend/src/domain/quickPicks.ts`, which takes uses flattened from items
 
   Search for `.macros` on entries to find the rest
-- [ ] T027 Update `frontend/src/data/repositories.ts` (`NewEntry` and `EntryPatch` take `items`; `EntryPatch` accepts `name`, `mealCategory` and `items` with 1–30 entries), `frontend/src/data/entryRepository.ts` (deep compare including `items`; versions snapshot items) and `frontend/src/data/logService.ts` (`confirmMeal` replaces `confirmEntries`: upsert a saved food per item, link `savedFoodId`, create one entry). Update `savedFoodRepository.upsertFromEntry` to take an item. Makes T014 pass
-- [ ] T028 Make `frontend/src/sync/syncEngine.ts` split push batches at 200 changes **or** about 240 KiB of serialized JSON, whichever comes first (`SyncEndpoints.MaxPushBytes` is 256 KiB). Makes T015 pass
-- [ ] T029 Set `FORMAT_VERSION = 3` in `frontend/src/data/exportData.ts`, with a comment: "3 from feature 009: entries and versions carry items". Makes T016 pass
-- [ ] T030 Keep today's flows working on the new shape: one-item entries.
+- [X] T027 Update `frontend/src/data/repositories.ts` (`NewEntry` and `EntryPatch` take `items`; `EntryPatch` accepts `name`, `mealCategory` and `items` with 1–30 entries), `frontend/src/data/entryRepository.ts` (deep compare including `items`; versions snapshot items) and `frontend/src/data/logService.ts` (`confirmMeal` replaces `confirmEntries`: upsert a saved food per item, link `savedFoodId`, create one entry). Update `savedFoodRepository.upsertFromEntry` to take an item. Makes T014 pass
+- [X] T028 Make `frontend/src/sync/syncEngine.ts` split push batches at 200 changes **or** about 240 KiB of serialized JSON, whichever comes first (`SyncEndpoints.MaxPushBytes` is 256 KiB). Makes T015 pass
+- [X] T029 Set `FORMAT_VERSION = 3` in `frontend/src/data/exportData.ts`, with a comment: "3 from feature 009: entries and versions carry items". Makes T016 pass
+- [X] T030 Keep today's flows working on the new shape: one-item entries.
   - `review.ts` `toEntries` → temporary per-item `NewEntry` with one item each (replaced in US1).
   - `ManualEntryForm.tsx`, `RelogForm.tsx`, `EntryEditor.tsx`, `EntryList.tsx`, `EntryHistory.tsx` and `RecentlyDeleted.tsx` read and write `items[0]` for one-item entries.
   - Run `npm --prefix frontend test` and `dotnet test backend`. All existing component and e2e tests must pass unchanged.

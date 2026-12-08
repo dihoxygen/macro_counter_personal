@@ -4,8 +4,13 @@ import type { Macros } from '../../../../src/domain/types';
 
 const TODAY = '2026-11-04';
 
-const macros = (kcal: number, proteinG: number, carbsG = 0, fatG = 0): Macros => ({ kcal, proteinG, carbsG, fatG });
-const on = (dayKey: string, m: Macros): TrendEntry => ({ dayKey, macros: m });
+const macros = (kcal: number, proteinG: number, carbsG = 0, fatG = 0): Macros => ({
+  kcal,
+  proteinG,
+  carbsG,
+  fatG,
+});
+const on = (dayKey: string, m: Macros): TrendEntry => ({ dayKey, items: [{ macros: m }] });
 
 describe('buildTrend', () => {
   it.each([7, 30, 90])('covers a %i-day range ending today, oldest first', (range) => {
@@ -21,7 +26,11 @@ describe('buildTrend', () => {
 
   it('adds up each day from its entries (hand-verified)', () => {
     const trend = buildTrend(
-      [on(TODAY, macros(250, 20, 30, 5)), on(TODAY, macros(150.5, 10.25, 12, 3)), on('2026-11-03', macros(500, 40, 60, 12))],
+      [
+        on(TODAY, macros(250, 20, 30, 5)),
+        on(TODAY, macros(150.5, 10.25, 12, 3)),
+        on('2026-11-03', macros(500, 40, 60, 12)),
+      ],
       [],
       TODAY,
       7,
@@ -38,7 +47,12 @@ describe('buildTrend', () => {
   });
 
   it('counts a day of real zero values as data', () => {
-    const trend = buildTrend([on(TODAY, macros(0, 0)), on('2026-11-03', macros(100, 10))], [], TODAY, 7);
+    const trend = buildTrend(
+      [on(TODAY, macros(0, 0)), on('2026-11-03', macros(100, 10))],
+      [],
+      TODAY,
+      7,
+    );
 
     expect(trend.days.at(-1)!.totals).toEqual(macros(0, 0));
     expect(trend.averages).toEqual(macros(50, 5));
@@ -46,7 +60,11 @@ describe('buildTrend', () => {
 
   it('averages only the days with data (hand-verified)', () => {
     const trend = buildTrend(
-      [on('2026-11-01', macros(1000, 90, 100, 30)), on('2026-11-02', macros(2000, 130, 200, 60)), on(TODAY, macros(1500, 110, 150, 45))],
+      [
+        on('2026-11-01', macros(1000, 90, 100, 30)),
+        on('2026-11-02', macros(2000, 130, 200, 60)),
+        on(TODAY, macros(1500, 110, 150, 45)),
+      ],
       [],
       TODAY,
       30,
@@ -60,7 +78,12 @@ describe('buildTrend', () => {
   });
 
   it('ignores entries outside the range', () => {
-    const trend = buildTrend([on('2026-01-01', macros(999, 99)), on(TODAY, macros(100, 10))], [], TODAY, 7);
+    const trend = buildTrend(
+      [on('2026-01-01', macros(999, 99)), on(TODAY, macros(100, 10))],
+      [],
+      TODAY,
+      7,
+    );
 
     expect(trend.averages).toEqual(macros(100, 10));
   });

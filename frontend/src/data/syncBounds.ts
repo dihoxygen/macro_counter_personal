@@ -5,12 +5,17 @@ import { ChangeTypeSchema } from './records';
 // The server's validation bounds (data-model.md), checked before a push. Pushes are all or nothing, so one record the
 // server would refuse must be set aside here, or it would block every later change (research R6).
 
-const KNOWN_SCHEMA_VERSION = 1;
+/** Foods, goals and calorie goals are at 1. Entries and versions are meals at 2 since feature 009; 1 is still
+ * accepted by the server and converted, so it is accepted here too (research R2). */
+const SCHEMA_VERSIONS: Record<string, readonly number[]> = { entry: [1, 2], version: [1, 2] };
+const RECORD_SCHEMA_VERSION = 1;
 
-const Timestamp = z.string().refine(
-  (s) => /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s)),
-  'ISO 8601 with an offset',
-);
+const Timestamp = z
+  .string()
+  .refine(
+    (s) => /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s)),
+    'ISO 8601 with an offset',
+  );
 
 const CalendarDate = z.string().refine((s) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -18,7 +23,10 @@ const CalendarDate = z.string().refine((s) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(s);
 }, 'a real calendar date');
 
-const Name = z.string().max(120).refine((s) => s.trim().length > 0);
+const Name = z
+  .string()
+  .max(120)
+  .refine((s) => s.trim().length > 0);
 
 const Quantity = z.strictObject({ amount: z.number().min(0).max(100_000), unit: UnitSchema });
 
@@ -29,32 +37,57 @@ const Macros = z.strictObject({
   fatG: z.number().min(0).max(10_000),
 });
 
-const Meta = {
-  id: z.uuid(),
-  createdAt: Timestamp,
-  updatedAt: Timestamp,
-  schemaVersion: z.literal(KNOWN_SCHEMA_VERSION),
-};
+const BaseMeta = { id: z.uuid(), createdAt: Timestamp, updatedAt: Timestamp };
+const Meta = { ...BaseMeta, schemaVersion: z.literal(RECORD_SCHEMA_VERSION) };
 
-const EntryFields = {
-  dayKey: CalendarDate,
-  loggedAt: Timestamp,
+const SingleFood = {
   name: Name,
   quantity: Quantity,
   macros: Macros,
   source: SourceSchema,
   savedFoodId: z.uuid().nullable(),
+};
+
+const Item = z.strictObject(SingleFood);
+
+const EntryBase = {
+  dayKey: CalendarDate,
+  loggedAt: Timestamp,
   mealCategory: MealCategorySchema.nullable(),
+};
+const MealFields = { ...EntryBase, name: Name, items: z.array(Item).min(1).max(30) };
+const VersionFields = { entryId: z.uuid(), changeType: ChangeTypeSchema, replacedAt: Timestamp };
+
+/** The single-food shape a stale tab may still push (schema v1). */
+const legacy = {
+  entry: z.strictObject({
+    ...BaseMeta,
+    schemaVersion: z.literal(1),
+    versionId: z.uuid(),
+    ...EntryBase,
+    ...SingleFood,
+  }),
+  version: z.strictObject({
+    ...BaseMeta,
+    schemaVersion: z.literal(1),
+    ...VersionFields,
+    ...EntryBase,
+    ...SingleFood,
+  }),
 };
 
 const schemas = {
-  entry: z.strictObject({ ...Meta, versionId: z.uuid(), ...EntryFields }),
+  entry: z.strictObject({
+    ...BaseMeta,
+    schemaVersion: z.literal(2),
+    versionId: z.uuid(),
+    ...MealFields,
+  }),
   version: z.strictObject({
-    ...Meta,
-    entryId: z.uuid(),
-    changeType: ChangeTypeSchema,
-    replacedAt: Timestamp,
-    ...EntryFields,
+    ...BaseMeta,
+    schemaVersion: z.literal(2),
+    ...VersionFields,
+    ...MealFields,
   }),
   food: z.strictObject({
     ...Meta,
@@ -79,8 +112,14 @@ const schemas = {
 export type BoundsType = keyof typeof schemas;
 
 /** Why the server would refuse this record, or undefined if it would not. */
-export function refusalFor(type: BoundsType, record: object): 'invalid_record' | 'unknown_schema_version' | undefined {
+export function refusalFor(
+  type: BoundsType,
+  record: object,
+): 'invalid_record' | 'unknown_schema_version' | undefined {
   const version = (record as { schemaVersion?: unknown }).schemaVersion;
-  if (typeof version === 'number' && version !== KNOWN_SCHEMA_VERSION) return 'unknown_schema_version';
-  return schemas[type].safeParse(record).success ? undefined : 'invalid_record';
+  const known = SCHEMA_VERSIONS[type] ?? [RECORD_SCHEMA_VERSION];
+  if (typeof version === 'number' && !known.includes(version)) return 'unknown_schema_version';
+  const schema =
+    version === 1 && (type === 'entry' || type === 'version') ? legacy[type] : schemas[type];
+  return schema.safeParse(record).success ? undefined : 'invalid_record';
 }

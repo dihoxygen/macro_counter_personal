@@ -23,11 +23,12 @@ export function toMealRecord<T extends SingleFoodFields>(
   items: MealItem[];
 } {
   const { quantity, macros, source, savedFoodId, ...rest } = record;
+  // TypeScript cannot follow a generic Omit through the spread; the keys are exactly the ones listed.
   return {
     ...rest,
     schemaVersion: ENTRY_SCHEMA_VERSION,
     items: [{ name: record.name, quantity, macros, source, savedFoodId }],
-  };
+  } as unknown as ReturnType<typeof toMealRecord<T>>;
 }
 
 /** True for a record still in the single-food shape. */

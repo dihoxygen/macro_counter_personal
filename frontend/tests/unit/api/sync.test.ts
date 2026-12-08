@@ -6,10 +6,20 @@ const USER = '6f1c2a4e-0000-4000-8000-000000000001';
 const syncApi = syncApiFor(USER);
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
 
-const problem = (status: number, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
+const problem = (
+  status: number,
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json', ...headers },
+  });
 
 const entry = {
   id: 'e1',
@@ -20,10 +30,15 @@ const entry = {
   dayKey: '2026-11-04',
   loggedAt: '2026-11-04T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 120, unit: 'g' },
-  macros: { kcal: 107, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 120, unit: 'g' },
+      macros: { kcal: 107, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
   restoredAt: null,
 };
@@ -66,7 +81,10 @@ describe('acknowledgeNotice', () => {
 describe('push', () => {
   it('sends the device time and changes, and reads the results', async () => {
     fetchMock.mockResolvedValue(
-      json({ revision: 3, results: [{ type: 'food', id: 'f2', status: 'merged', canonicalId: 'f1' }] }),
+      json({
+        revision: 3,
+        results: [{ type: 'food', id: 'f2', status: 'merged', canonicalId: 'f1' }],
+      }),
     );
 
     const result = await syncApi.push({ clientNow: '2026-11-04T08:00:00.000Z', changes: [] });
@@ -76,8 +94,16 @@ describe('push', () => {
     expect(init.method).toBe('POST');
     expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('token');
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
-    expect(JSON.parse(init.body as string)).toEqual({ clientNow: '2026-11-04T08:00:00.000Z', changes: [] });
-    expect(result.results[0]).toEqual({ type: 'food', id: 'f2', status: 'merged', canonicalId: 'f1' });
+    expect(JSON.parse(init.body as string)).toEqual({
+      clientNow: '2026-11-04T08:00:00.000Z',
+      changes: [],
+    });
+    expect(result.results[0]).toEqual({
+      type: 'food',
+      id: 'f2',
+      status: 'merged',
+      canonicalId: 'f1',
+    });
   });
 
   it('rejects an answer that does not match the contract', async () => {
@@ -97,7 +123,14 @@ describe('pull', () => {
           {
             type: 'version',
             revision: 3,
-            record: { ...entry, id: 'v0', versionId: undefined, entryId: 'e1', changeType: 'edit', replacedAt: entry.updatedAt },
+            record: {
+              ...entry,
+              id: 'v0',
+              versionId: undefined,
+              entryId: 'e1',
+              changeType: 'edit',
+              replacedAt: entry.updatedAt,
+            },
           },
         ],
         cursor: 3,
@@ -125,7 +158,12 @@ describe('pull', () => {
       kcal: 2000,
     };
     fetchMock.mockResolvedValue(
-      json({ changes: [{ type: 'calorieGoal', revision: 1, record }], cursor: 1, hasMore: false, serverNow: 'x' }),
+      json({
+        changes: [{ type: 'calorieGoal', revision: 1, record }],
+        cursor: 1,
+        hasMore: false,
+        serverNow: 'x',
+      }),
     );
 
     const page = await syncApi.pull(0);
@@ -154,9 +192,21 @@ describe('pull', () => {
   });
 
   it('still rejects a calorie goal out of bounds', async () => {
-    const record = { id: 'c1', createdAt: 'x', updatedAt: 'x', schemaVersion: 1, effectiveFrom: '2026-11-04', kcal: 0 };
+    const record = {
+      id: 'c1',
+      createdAt: 'x',
+      updatedAt: 'x',
+      schemaVersion: 1,
+      effectiveFrom: '2026-11-04',
+      kcal: 0,
+    };
     fetchMock.mockResolvedValue(
-      json({ changes: [{ type: 'calorieGoal', revision: 1, record }], cursor: 1, hasMore: false, serverNow: 'x' }),
+      json({
+        changes: [{ type: 'calorieGoal', revision: 1, record }],
+        cursor: 1,
+        hasMore: false,
+        serverNow: 'x',
+      }),
     );
 
     await expect(syncApi.pull(0)).rejects.toThrow();
@@ -164,7 +214,12 @@ describe('pull', () => {
 
   it('rejects a record that does not match its type', async () => {
     fetchMock.mockResolvedValue(
-      json({ changes: [{ type: 'entry', revision: 1, record: { id: 'e1' } }], cursor: 1, hasMore: false, serverNow: 'x' }),
+      json({
+        changes: [{ type: 'entry', revision: 1, record: { id: 'e1' } }],
+        cursor: 1,
+        hasMore: false,
+        serverNow: 'x',
+      }),
     );
 
     await expect(syncApi.pull(0)).rejects.toThrow();
@@ -187,9 +242,13 @@ describe('errors', () => {
   });
 
   it('carries the invalid changes', async () => {
-    const error = await codeFor(problem(400, { code: 'invalid_request', invalid: [{ index: 1, reason: 'invalid_record' }] }));
+    const error = await codeFor(
+      problem(400, { code: 'invalid_request', invalid: [{ index: 1, reason: 'invalid_record' }] }),
+    );
 
-    expect((error as ApiError).problem).toMatchObject({ invalid: [{ index: 1, reason: 'invalid_record' }] });
+    expect((error as ApiError).problem).toMatchObject({
+      invalid: [{ index: 1, reason: 'invalid_record' }],
+    });
   });
 
   it('carries Retry-After on a rate limit', async () => {

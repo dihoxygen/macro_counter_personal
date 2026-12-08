@@ -1,11 +1,11 @@
 import { daysBefore } from '../days';
 import { goalForDay, type GoalRecord } from '../goals';
-import type { DayKey, Macros } from '../types';
-import { sumMacros } from './totals';
+import type { DayKey, Macros, MealItem } from '../types';
+import { entryTotal, sumMacros } from './totals';
 
 export interface TrendEntry {
   dayKey: DayKey;
-  macros: Macros;
+  items: readonly Pick<MealItem, 'macros'>[];
 }
 
 export interface TrendDay {
@@ -39,7 +39,9 @@ export function buildTrend(
   rangeDays: number,
 ): Trend {
   const byDay = new Map<DayKey, Macros[]>();
-  for (const { dayKey, macros } of entries) {
+  for (const entry of entries) {
+    const { dayKey } = entry;
+    const macros = entryTotal(entry);
     const list = byDay.get(dayKey);
     if (list) list.push(macros);
     else byDay.set(dayKey, [macros]);
@@ -49,7 +51,11 @@ export function buildTrend(
   for (let back = rangeDays - 1; back >= 0; back--) {
     const dayKey = daysBefore(today, back);
     const macros = byDay.get(dayKey);
-    days.push({ dayKey, totals: macros ? sumMacros(macros) : null, goalG: goalForDay(goals, dayKey, 'grams') });
+    days.push({
+      dayKey,
+      totals: macros ? sumMacros(macros) : null,
+      goalG: goalForDay(goals, dayKey, 'grams'),
+    });
   }
 
   const withData = days.flatMap((day) => (day.totals ? [day.totals] : []));

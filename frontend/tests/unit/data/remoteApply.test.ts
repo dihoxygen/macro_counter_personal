@@ -1,3 +1,4 @@
+import { item } from '../../../src/test/meals';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PulledChange } from '../../../src/api/sync';
 import { createChanges } from '../../../src/data/changes';
@@ -6,7 +7,13 @@ import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { peek } from '../../../src/data/outbox';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
-import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../../../src/data/records';
+import type {
+  CalorieGoal,
+  EntryVersion,
+  LogEntry,
+  ProteinGoal,
+  SavedFood,
+} from '../../../src/data/records';
 import { applyMerges, applyPulled } from '../../../src/data/remoteApply';
 
 const NOW = '2026-11-04T09:00:00.000Z';
@@ -21,18 +28,34 @@ const entry = (id: string, overrides: Partial<LogEntry> = {}): LogEntry => ({
   dayKey: '2026-11-04',
   loggedAt: NOW,
   name: 'Banana',
-  quantity: { amount: 120, unit: 'g' },
-  macros,
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 120, unit: 'g' },
+      macros,
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
   ...overrides,
 });
 
-const version = (id: string, replacedAt: string, overrides: Partial<EntryVersion> = {}): EntryVersion => {
+const version = (
+  id: string,
+  replacedAt: string,
+  overrides: Partial<EntryVersion> = {},
+): EntryVersion => {
   const fields: Partial<LogEntry> = entry('e1');
   delete fields.versionId;
-  return { ...(fields as LogEntry), id, entryId: 'e1', changeType: 'edit', replacedAt, ...overrides };
+  return {
+    ...(fields as LogEntry),
+    id,
+    entryId: 'e1',
+    changeType: 'edit',
+    replacedAt,
+    ...overrides,
+  };
 };
 
 const food = (id: string): SavedFood => ({
@@ -56,7 +79,11 @@ const goal = (id: string, effectiveFrom = '2026-11-04'): ProteinGoal => ({
   grams: 150,
 });
 
-const calorieGoal = (id: string, effectiveFrom = '2026-11-04', kcal: number | null = 2000): CalorieGoal => ({
+const calorieGoal = (
+  id: string,
+  effectiveFrom = '2026-11-04',
+  kcal: number | null = 2000,
+): CalorieGoal => ({
   id,
   createdAt: NOW,
   updatedAt: NOW,
@@ -74,7 +101,8 @@ beforeEach(async () => {
   changes = createChanges();
 });
 
-const apply = (pulled: PulledChange[], cursor = 9, serverNow = NOW) => applyPulled(db, pulled, cursor, serverNow, changes);
+const apply = (pulled: PulledChange[], cursor = 9, serverNow = NOW) =>
+  applyPulled(db, pulled, cursor, serverNow, changes);
 
 describe('applyPulled', () => {
   it('writes records without queueing them', async () => {
@@ -132,7 +160,9 @@ describe('applyPulled', () => {
     await db.put('entryVersions', version('v1', NOW, { changeType: 'delete' }));
     await db.put('outbox', { key: 'version:v1', op: 'insert', seq: 1 });
 
-    await apply([{ type: 'version', revision: 1, record: version('v1', NOW, { changeType: 'edit' }) }]);
+    await apply([
+      { type: 'version', revision: 1, record: version('v1', NOW, { changeType: 'edit' }) },
+    ]);
 
     expect((await db.get('entryVersions', 'v1'))!.changeType).toBe('edit');
   });
@@ -178,7 +208,9 @@ describe('applyPulled', () => {
   it('replaces a local calorie goal for the same day under another id', async () => {
     await db.put('calorieGoals', calorieGoal('mine'));
 
-    await apply([{ type: 'calorieGoal', revision: 1, record: calorieGoal('canonical', '2026-11-04', 1800) }]);
+    await apply([
+      { type: 'calorieGoal', revision: 1, record: calorieGoal('canonical', '2026-11-04', 1800) },
+    ]);
 
     expect(await db.getAll('calorieGoals')).toEqual([calorieGoal('canonical', '2026-11-04', 1800)]);
   });
@@ -238,17 +270,35 @@ describe('changes', () => {
 describe('applyMerges', () => {
   it('moves a merged food to its canonical id and repoints what links to it', async () => {
     await db.put('savedFoods', food('alias'));
-    await db.put('entries', entry('e1', { savedFoodId: 'alias' }));
-    await db.put('entries', entry('e2', { savedFoodId: 'other' }));
-    await db.put('entryVersions', version('v1', NOW, { savedFoodId: 'alias' }));
+    // Feature 009: each food of a meal links on its own, so only the aliased food moves.
+    await db.put(
+      'entries',
+      entry('e1', {
+        items: [
+          item('Oats', {}, { savedFoodId: 'alias' }),
+          item('Milk', {}, { savedFoodId: 'other' }),
+        ],
+      }),
+    );
+    await db.put('entries', entry('e2', { items: [item('Rice', {}, { savedFoodId: 'other' })] }));
+    await db.put(
+      'entryVersions',
+      version('v1', NOW, { items: [item('Oats', {}, { savedFoodId: 'alias' })] }),
+    );
 
     await applyMerges(db, [{ type: 'food', id: 'alias', canonicalId: 'canonical' }], changes);
 
     expect(await db.get('savedFoods', 'alias')).toBeUndefined();
-    expect(await db.get('savedFoods', 'canonical')).toMatchObject({ id: 'canonical', name: 'Oats' });
-    expect((await db.get('entries', 'e1'))!.savedFoodId).toBe('canonical');
-    expect((await db.get('entries', 'e2'))!.savedFoodId).toBe('other');
-    expect((await db.get('entryVersions', 'v1'))!.savedFoodId).toBe('canonical');
+    expect(await db.get('savedFoods', 'canonical')).toMatchObject({
+      id: 'canonical',
+      name: 'Oats',
+    });
+    expect((await db.get('entries', 'e1'))!.items.map((i) => i.savedFoodId)).toEqual([
+      'canonical',
+      'other',
+    ]);
+    expect((await db.get('entries', 'e2'))!.items[0]!.savedFoodId).toBe('other');
+    expect((await db.get('entryVersions', 'v1'))!.items[0]!.savedFoodId).toBe('canonical');
   });
 
   it('moves a merged goal to its canonical id', async () => {
@@ -263,7 +313,11 @@ describe('applyMerges', () => {
     await db.put('calorieGoals', calorieGoal('alias'));
     await db.put('outbox', { key: 'calorieGoal:alias', op: 'upsert', seq: 1 });
 
-    await applyMerges(db, [{ type: 'calorieGoal', id: 'alias', canonicalId: 'canonical' }], changes);
+    await applyMerges(
+      db,
+      [{ type: 'calorieGoal', id: 'alias', canonicalId: 'canonical' }],
+      changes,
+    );
 
     expect((await db.getAll('calorieGoals')).map((g) => g.id)).toEqual(['canonical']);
     expect(await peek(db, 10)).toEqual([]);

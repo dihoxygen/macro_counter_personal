@@ -23,7 +23,11 @@ afterEach(() => {
 
 // Feature 004: ported from AddFoodPhoto.test.tsx. The photo step now lives in the composer on Today.
 async function setup(
-  estimateFromPhoto: (photo: Blob, note: string | undefined, signal: AbortSignal) => Promise<Estimate>,
+  estimateFromPhoto: (
+    photo: Blob,
+    note: string | undefined,
+    signal: AbortSignal,
+  ) => Promise<Estimate>,
   reencodePhoto: (file: Blob) => Promise<Blob> = async () => reencoded,
   overrides: Partial<Services> = {},
 ) {
@@ -39,7 +43,9 @@ async function setup(
 }
 
 const pressed = (composer: HTMLElement, name: string) =>
-  within(within(composer).getByRole('group', { name: 'Entry method' })).getByRole('button', { name });
+  within(within(composer).getByRole('group', { name: 'Entry method' })).getByRole('button', {
+    name,
+  });
 
 const libraryInput = () => screen.getByLabelText('Existing photo file');
 const cameraAppInput = () => screen.getByLabelText('Camera app photo file');
@@ -77,7 +83,9 @@ describe('Composer photo: sources (feature 002)', () => {
     expect(screen.getByRole('button', { name: 'Take photo' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeEnabled();
     detected('live');
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled());
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled(),
+    );
   });
 
   it('falls back to the camera app if detection fails', async () => {
@@ -134,10 +142,16 @@ describe('Composer photo: sources (feature 002)', () => {
 
     expect(services.reencodePhoto).toHaveBeenCalledExactlyOnceWith(file);
     expect(services.estimateFromPhoto).not.toHaveBeenCalled();
-    expect(screen.getByRole('img', { name: 'Selected photo' }).getAttribute('src')).toMatch(/^blob:/);
+    expect(screen.getByRole('img', { name: 'Selected photo' }).getAttribute('src')).toMatch(
+      /^blob:/,
+    );
 
     await user.click(screen.getByRole('button', { name: /estimate/i }));
-    expect(services.estimateFromPhoto).toHaveBeenCalledWith(reencoded, undefined, expect.any(AbortSignal));
+    expect(services.estimateFromPhoto).toHaveBeenCalledWith(
+      reencoded,
+      undefined,
+      expect.any(AbortSignal),
+    );
   });
 
   it('shows "Preparing photo…" while the photo is being prepared', async () => {
@@ -194,7 +208,9 @@ describe('Composer photo: sources (feature 002)', () => {
     );
     await user.upload(libraryInput(), photoFile('meal.heic'));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("This photo couldn't be used. Choose another photo.");
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "This photo couldn't be used. Choose another photo.",
+    );
     expect(screen.getByRole('button', { name: 'Take photo' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
     expect(services.estimateFromPhoto).not.toHaveBeenCalled();
@@ -223,13 +239,21 @@ describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', (
   it('sends the re-encoded photo and the note', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem));
     await choosePhoto(user, 'cooked in olive oil');
-    expect(services.estimateFromPhoto).toHaveBeenCalledWith(reencoded, 'cooked in olive oil', expect.any(AbortSignal));
+    expect(services.estimateFromPhoto).toHaveBeenCalledWith(
+      reencoded,
+      'cooked in olive oil',
+      expect.any(AbortSignal),
+    );
   });
 
   it('sends no note when the note is empty', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem));
     await choosePhoto(user);
-    expect(services.estimateFromPhoto).toHaveBeenCalledWith(reencoded, undefined, expect.any(AbortSignal));
+    expect(services.estimateFromPhoto).toHaveBeenCalledWith(
+      reencoded,
+      undefined,
+      expect.any(AbortSignal),
+    );
   });
 
   it('shows progress with Cancel; Cancel aborts and saves nothing', async () => {
@@ -273,9 +297,11 @@ describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', (
     await user.click(within(egg).getByRole('button', { name: /done/i }));
 
     await user.click(screen.getByRole('button', { name: /confirm/i }));
-    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Review estimate' })).not.toBeInTheDocument());
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Review estimate' })).not.toBeInTheDocument(),
+    );
     const entries = await services.entries.listByDay(today());
-    expect(entries.map((e) => [e.name, e.source, e.macros.proteinG])).toEqual([
+    expect(entries.map((e) => [e.name, e.items[0]!.source, e.items[0]!.macros.proteinG])).toEqual([
       ['Egg', 'ai-edited', 7],
       ['Side salad', 'manual', 1],
     ]);
@@ -356,7 +382,11 @@ describe('Composer photo: live camera (feature 002 US2)', () => {
     expect(camera.liveSessions()).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: /estimate/i }));
-    expect(services.estimateFromPhoto).toHaveBeenCalledWith(reencoded, undefined, expect.any(AbortSignal));
+    expect(services.estimateFromPhoto).toHaveBeenCalledWith(
+      reencoded,
+      undefined,
+      expect.any(AbortSignal),
+    );
   });
 
   it('Retake restarts the camera; cancelling it keeps the previous photo', async () => {

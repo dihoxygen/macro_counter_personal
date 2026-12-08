@@ -1,3 +1,4 @@
+import { saveFoodFrom, withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,26 +6,41 @@ import App from '../../src/App';
 import { RecentFoods } from '../../src/features/recent/RecentFoods';
 import { toDayKey } from '../../src/domain/days';
 import type { NewEntry } from '../../src/data/repositories';
+import type { MealItem } from '../../src/domain/types';
 import { createTestServices, renderWithServices } from './testServices';
 
 const today = () => toDayKey(new Date());
 
-const food = (name: string, loggedAt: string, overrides: Partial<NewEntry> = {}): NewEntry => ({
-  dayKey: '2026-10-01',
-  loggedAt,
-  name,
-  quantity: { amount: 170, unit: 'g' },
-  macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
-  source: 'ai',
-  savedFoodId: null,
-  mealCategory: 'lunch',
-  ...overrides,
-});
+const food = (name: string, loggedAt: string, changes: Partial<MealItem> = {}): NewEntry =>
+  withFood(
+    {
+      dayKey: '2026-10-01',
+      loggedAt,
+      name,
+      items: [
+        {
+          name,
+          quantity: { amount: 170, unit: 'g' },
+          macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
+          source: 'ai',
+          savedFoodId: null,
+        },
+      ],
+      mealCategory: 'lunch',
+    },
+    changes,
+  );
 
 async function seeded() {
   const services = await createTestServices();
-  await services.savedFoods.upsertFromEntry(food('Oatmeal', '2026-10-01T07:00:00.000Z', { quantity: { amount: 1, unit: 'serving' }, macros: { kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 } }));
-  await services.savedFoods.upsertFromEntry(food('Greek yogurt', '2026-10-07T08:00:00.000Z'));
+  await saveFoodFrom(
+    services.savedFoods,
+    food('Oatmeal', '2026-10-01T07:00:00.000Z', {
+      quantity: { amount: 1, unit: 'serving' },
+      macros: { kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 },
+    }),
+  );
+  await saveFoodFrom(services.savedFoods, food('Greek yogurt', '2026-10-07T08:00:00.000Z'));
   return services;
 }
 
@@ -37,10 +53,11 @@ describe('RecentFoods', () => {
     await user.click(await screen.findByRole('button', { name: 'More recent foods' }));
 
     const list = await screen.findByRole('list', { name: /recent foods/i });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      expect.stringContaining('Greek yogurt'),
-      expect.stringContaining('Oatmeal'),
-    ]);
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringContaining('Greek yogurt'), expect.stringContaining('Oatmeal')]);
   });
 
   it('logs a food in 3 interactions from Today: Recent → pick → Log', async () => {
@@ -57,12 +74,18 @@ describe('RecentFoods', () => {
     const [logged] = await services.entries.listByDay(today());
     expect(logged).toMatchObject({
       name: 'Greek yogurt',
-      quantity: { amount: 170, unit: 'g' },
-      macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
-      source: 'ai',
+      items: [
+        {
+          quantity: { amount: 170, unit: 'g' },
+          macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
+          source: 'ai',
+        },
+      ],
     });
-    const saved = (await services.savedFoods.listAll()).find((food) => food.name === 'Greek yogurt');
-    expect(logged!.savedFoodId).toBe(saved!.id);
+    const saved = (await services.savedFoods.listAll()).find(
+      (food) => food.name === 'Greek yogurt',
+    );
+    expect(logged!.items[0]!.savedFoodId).toBe(saved!.id);
   });
 
   it('rescales macros when the amount changes, using scaleMacros', async () => {
@@ -83,8 +106,8 @@ describe('RecentFoods', () => {
     await user.click(screen.getByRole('button', { name: /^log$/i }));
     await vi.waitFor(() => expect(onLogged).toHaveBeenCalled());
     const [logged] = await services.entries.listByDay(today());
-    expect(logged!.quantity).toEqual({ amount: 85, unit: 'g' });
-    expect(logged!.macros).toEqual({ kcal: 50, proteinG: 8.5, carbsG: 3, fatG: 0.35 });
+    expect(logged!.items[0]!.quantity).toEqual({ amount: 85, unit: 'g' });
+    expect(logged!.items[0]!.macros).toEqual({ kcal: 50, proteinG: 8.5, carbsG: 3, fatG: 0.35 });
   });
 
   it('keeps the unit fixed to the saved unit', async () => {
@@ -111,7 +134,8 @@ describe('RecentFoods', () => {
   it('logs a food with reference amount 0 only at its saved values', async () => {
     const user = userEvent.setup();
     const services = await createTestServices();
-    await services.savedFoods.upsertFromEntry(
+    await saveFoodFrom(
+      services.savedFoods,
       food('Black coffee', '2026-10-07T08:00:00.000Z', {
         quantity: { amount: 0, unit: 'ml' },
         macros: { kcal: 2, proteinG: 0.3, carbsG: 0, fatG: 0 },
@@ -124,7 +148,7 @@ describe('RecentFoods', () => {
     expect(screen.getByLabelText(/amount/i)).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /^log$/i }));
     await vi.waitFor(() => expect(onLogged).toHaveBeenCalled());
-    expect((await services.entries.listByDay(today()))[0]!.macros.kcal).toBe(2);
+    expect((await services.entries.listByDay(today()))[0]!.items[0]!.macros.kcal).toBe(2);
   });
 
   it('shows an empty state when nothing has been saved', async () => {

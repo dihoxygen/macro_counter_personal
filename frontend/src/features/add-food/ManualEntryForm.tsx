@@ -26,18 +26,29 @@ export function ManualEntryForm({ onSaved }: { onSaved: () => void }) {
     fatG: '',
   });
   const [errors, setErrors] = useState<EntryFormErrors>({});
-  const [pending, setPending] = useState<{ name: string; quantity: Quantity; macros: Macros } | null>(null);
+  const [pending, setPending] = useState<{
+    name: string;
+    quantity: Quantity;
+    macros: Macros;
+  } | null>(null);
   const [meal, setMeal] = useState<MealCategory>(() => categoryForTime(services.now()));
 
   const save = async (entry: { name: string; quantity: Quantity; macros: Macros }) => {
     const now = services.now();
     await services.log.confirmEntries([
       {
-        ...entry,
-        source: 'manual',
+        name: entry.name,
+        items: [
+          {
+            name: entry.name,
+            quantity: entry.quantity,
+            macros: entry.macros,
+            source: 'manual',
+            savedFoodId: null,
+          },
+        ],
         dayKey: toDayKey(now),
         loggedAt: now.toISOString(),
-        savedFoodId: null,
         mealCategory: meal,
       },
     ]);
@@ -59,7 +70,8 @@ export function ManualEntryForm({ onSaved }: { onSaved: () => void }) {
     await save(parsed);
   };
 
-  const set = (key: EntryNumberField) => (value: string) => setValues((s) => ({ ...s, [key]: value }));
+  const set = (key: EntryNumberField) => (value: string) =>
+    setValues((s) => ({ ...s, [key]: value }));
 
   return (
     <form className="stack" onSubmit={submit} noValidate>

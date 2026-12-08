@@ -6,15 +6,21 @@ import { peek } from '../../../src/data/outbox';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { NewEntry } from '../../../src/data/repositories';
 import { IdbSavedFoodRepository } from '../../../src/data/savedFoodRepository';
+import { foodPatch, item, saveFoodFrom } from '../../../src/test/meals';
 
 const banana: NewEntry = {
   dayKey: '2026-10-08',
   loggedAt: '2026-10-08T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 118, unit: 'g' },
-  macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
-  source: 'ai',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 118, unit: 'g' },
+      macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
+      source: 'ai',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 };
 
@@ -39,7 +45,7 @@ describe('creating an entry', () => {
   });
 
   it('stamps the record schema, not the database schema', async () => {
-    expect((await entries.create(banana)).schemaVersion).toBe(1);
+    expect((await entries.create(banana)).schemaVersion).toBe(2);
   });
 
   it('refuses an entry with no category', async () => {
@@ -51,7 +57,10 @@ describe('editing an entry', () => {
   it('keeps the old state as a version and gives the new state its own id', async () => {
     const before = await entries.create(banana);
 
-    const after = await entries.update(before.id, { quantity: { amount: 200, unit: 'g' } });
+    const after = await entries.update(
+      before.id,
+      foodPatch(before, { quantity: { amount: 200, unit: 'g' } }),
+    );
 
     expect(after.versionId).not.toBe(before.versionId);
     const version = await db.get('entryVersions', before.versionId);
@@ -59,7 +68,7 @@ describe('editing an entry', () => {
       id: before.versionId,
       entryId: before.id,
       changeType: 'edit',
-      quantity: { amount: 118, unit: 'g' },
+      items: [{ quantity: { amount: 118, unit: 'g' } }],
       updatedAt: before.updatedAt,
       createdAt: before.createdAt,
     });
@@ -77,11 +86,48 @@ describe('editing an entry', () => {
     ]);
   });
 
+  it("counts a change to one food's amount in a meal as a change (feature 009)", async () => {
+    const before = await entries.create({
+      ...banana,
+      name: 'Lunch',
+      items: [item('Chips'), item('Dip')],
+    });
+    onWrite.mockClear();
+
+    const after = await entries.update(before.id, {
+      items: [item('Chips'), item('Dip', {}, { quantity: { amount: 40, unit: 'g' } })],
+    });
+
+    expect(after.versionId).not.toBe(before.versionId);
+    expect(
+      (await db.get('entryVersions', before.versionId))!.items.map((i) => i.quantity.amount),
+    ).toEqual([100, 100]);
+    expect(onWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes nothing when a meal is given the same foods again (feature 009)', async () => {
+    const before = await entries.create({
+      ...banana,
+      name: 'Lunch',
+      items: [item('Chips'), item('Dip')],
+    });
+    onWrite.mockClear();
+
+    const after = await entries.update(before.id, { items: [item('Chips'), item('Dip')] });
+
+    expect(after).toEqual(before);
+    expect(await db.count('entryVersions')).toBe(0);
+    expect(onWrite).not.toHaveBeenCalled();
+  });
+
   it('writes nothing when nothing changed', async () => {
     const before = await entries.create(banana);
     onWrite.mockClear();
 
-    const after = await entries.update(before.id, { name: 'Banana', quantity: { amount: 118, unit: 'g' } });
+    const after = await entries.update(before.id, {
+      name: 'Banana',
+      ...foodPatch(before, { quantity: { amount: 118, unit: 'g' } }),
+    });
 
     expect(after).toEqual(before);
     expect(await db.count('entryVersions')).toBe(0);
@@ -135,7 +181,7 @@ describe('saved foods and goals', () => {
     const foods = new IdbSavedFoodRepository(db, onWrite);
     const goals = new IdbProteinGoalRepository(db, onWrite);
 
-    const food = await foods.upsertFromEntry(banana);
+    const food = await saveFoodFrom(foods, banana);
     const goal = await goals.setGoal('2026-10-08', 150);
 
     expect((await peek(db, 10)).map((i) => [i.key, i.op])).toEqual([
@@ -148,7 +194,7 @@ describe('saved foods and goals', () => {
   it('never save a food change without queueing it', async () => {
     const foods = new IdbSavedFoodRepository(db);
 
-    await expect(foods.upsertFromEntry({ ...banana, name: '' })).rejects.toThrow();
+    await expect(saveFoodFrom(foods, { ...banana, name: '' })).rejects.toThrow();
 
     expect(await peek(db, 10)).toEqual([]);
     expect(await db.count('savedFoods')).toBe(0);

@@ -1,3 +1,4 @@
+import { foodPatch } from '../../../src/test/meals';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
@@ -9,10 +10,15 @@ const banana: NewEntry = {
   dayKey: '2026-11-04',
   loggedAt: '2026-11-04T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 1, carbsG: 20, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: 100, proteinG: 1, carbsG: 20, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 };
 
@@ -34,7 +40,10 @@ beforeEach(async () => {
 /** A server time 91 days after the real clock that stamps the versions, so the test doesn't expire with the calendar. */
 const pastRetention = () => new Date(Date.now() + 91 * 24 * 60 * 60 * 1000).toISOString();
 
-const amount = (grams: number) => ({ quantity: { amount: grams, unit: 'g' as const } });
+const amount = (grams: number) =>
+  foodPatch(banana, { quantity: { amount: grams, unit: 'g' as const } });
+const grams = (meal: { items: readonly { quantity: { amount: number } }[] }) =>
+  meal.items[0]!.quantity.amount;
 
 describe('listForEntry', () => {
   it('lists earlier states newest first', async () => {
@@ -44,7 +53,7 @@ describe('listForEntry', () => {
 
     const list = await versions.listForEntry(current);
 
-    expect(list.map((v) => v.quantity.amount)).toEqual([200, 100]);
+    expect(list.map(grams)).toEqual([200, 100]);
   });
 
   it('leaves out a state that is the current one', async () => {
@@ -58,7 +67,7 @@ describe('listForEntry', () => {
       replacedAt: current.updatedAt,
     });
 
-    expect((await versions.listForEntry(current)).map((v) => v.quantity.amount)).toEqual([100]);
+    expect((await versions.listForEntry(current)).map(grams)).toEqual([100]);
   });
 
   it('hides states past 90 days by the last server time', async () => {
@@ -139,7 +148,7 @@ describe('restore', () => {
     expect(restored).toMatchObject({
       name: 'Banana',
       dayKey: '2026-11-04',
-      quantity: { amount: 100, unit: 'g' },
+      items: [{ quantity: { amount: 100, unit: 'g' } }],
     });
     expect(restored).not.toHaveProperty('entryId');
     expect(onWrite).toHaveBeenCalled();
@@ -162,10 +171,10 @@ describe('restore', () => {
 
     const restored = await versions.restore(earlier!.id);
 
-    expect(restored.quantity.amount).toBe(100);
+    expect(grams(restored)).toBe(100);
     expect(await db.get('entryVersions', edited.versionId)).toMatchObject({
       changeType: 'restore',
-      quantity: { amount: 200, unit: 'g' },
+      items: [{ quantity: { amount: 200, unit: 'g' } }],
     });
     expect((await peek(db, 20)).some((i) => i.key === `version:${edited.versionId}`)).toBe(true);
   });

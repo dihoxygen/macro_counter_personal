@@ -66,9 +66,9 @@ describe('editItem', () => {
   });
 
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('rejects a macro value of %s', (bad) => {
-    expect(() => editItem(startReview(estimate), 0, { macros: { ...egg.macros, fatG: bad } })).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      editItem(startReview(estimate), 0, { macros: { ...egg.macros, fatG: bad } }),
+    ).toThrow(RangeError);
   });
 
   it('rejects an invalid portion amount', () => {
@@ -100,16 +100,21 @@ describe('toEntries', () => {
     expect(entries).toHaveLength(2);
     expect(entries[0]).toEqual({
       name: 'Egg',
-      quantity: { amount: 50, unit: 'g' },
-      macros: egg.macros,
-      source: 'ai',
+      items: [
+        {
+          name: 'Egg',
+          quantity: { amount: 50, unit: 'g' },
+          macros: egg.macros,
+          source: 'ai',
+          savedFoodId: null,
+        },
+      ],
       dayKey: '2026-10-08',
       loggedAt: now.toISOString(),
-      savedFoodId: null,
       mealCategory: 'lunch',
     });
-    expect(entries[1]!.source).toBe('ai-edited');
-    expect(entries[1]!.macros.kcal).toBe(80);
+    expect(entries[1]!.items[0]!.source).toBe('ai-edited');
+    expect(entries[1]!.items[0]!.macros.kcal).toBe(80);
   });
 
   it('gives each item a later loggedAt so the list keeps the estimate order', () => {
@@ -122,8 +127,16 @@ describe('toEntries', () => {
 });
 
 describe('flag acceptance (constitution VI consistency checks)', () => {
-  const mismatched = { ...egg, macros: { ...egg.macros, kcal: 400 }, flags: ['calorie_macro_mismatch' as const] };
-  const flagged: Estimate = { ...estimate, items: [mismatched, toast], flags: ['calorie_macro_mismatch'] };
+  const mismatched = {
+    ...egg,
+    macros: { ...egg.macros, kcal: 400 },
+    flags: ['calorie_macro_mismatch' as const],
+  };
+  const flagged: Estimate = {
+    ...estimate,
+    items: [mismatched, toast],
+    flags: ['calorie_macro_mismatch'],
+  };
 
   it('can confirm an unflagged estimate right away', () => {
     expect(canConfirm(startReview(estimate))).toBe(true);
@@ -199,19 +212,22 @@ describe('removeItem / addItem (photo review, US3)', () => {
     expect(reviewTotal(state).kcal).toBe(167);
 
     const entries = toEntries(state, new Date(2026, 9, 8, 12, 0));
-    expect(entries.map((e) => e.source)).toEqual(['ai', 'ai', 'manual']);
+    expect(entries.map((e) => e.items[0]!.source)).toEqual(['ai', 'ai', 'manual']);
   });
 
   it('an edited manual item stays manual', () => {
     const state = editItem(addItem(startReview(estimate), salad), 2, { name: 'Green salad' });
-    expect(toEntries(state, new Date())[2]!.source).toBe('manual');
+    expect(toEntries(state, new Date())[2]!.items[0]!.source).toBe('manual');
   });
 
   it('addItem validates values and flags implausible ones', () => {
-    expect(() => addItem(startReview(estimate), { ...salad, macros: { ...salad.macros, kcal: -1 } })).toThrow(
-      RangeError,
-    );
-    const flagged = addItem(startReview(estimate), { ...salad, portion: { amount: 3000, unit: 'g' } });
+    expect(() =>
+      addItem(startReview(estimate), { ...salad, macros: { ...salad.macros, kcal: -1 } }),
+    ).toThrow(RangeError);
+    const flagged = addItem(startReview(estimate), {
+      ...salad,
+      portion: { amount: 3000, unit: 'g' },
+    });
     expect(flagged.items[2]!.flags).toEqual(['large_portion']);
     expect(canConfirm(flagged)).toBe(false);
   });

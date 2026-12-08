@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { CalorieGoal } from '../../data/records';
 import { goalForDay } from '../../domain/goals';
-import { sumMacros } from '../../domain/nutrition/totals';
+import { entryTotal, sumMacros } from '../../domain/nutrition/totals';
 import type { DayKey } from '../../domain/types';
 import { useDataChanges } from '../shared/useDataChanges';
 import { useCurrentDayKey } from '../today/useCurrentDayKey';
@@ -32,9 +32,12 @@ export function useTodayCalories(): TodayCalories {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([services.entries.listByDay(dayKey), services.calorieGoals.listAll()]).then(([entries, goals]) => {
-      if (active) setLoaded({ dayKey, loggedKcal: sumMacros(entries.map((e) => e.macros)).kcal, goals });
-    });
+    void Promise.all([services.entries.listByDay(dayKey), services.calorieGoals.listAll()]).then(
+      ([entries, goals]) => {
+        if (active)
+          setLoaded({ dayKey, loggedKcal: sumMacros(entries.map(entryTotal)).kcal, goals });
+      },
+    );
     return () => {
       active = false;
     };

@@ -1,3 +1,4 @@
+import { foodPatch } from '../../src/test/meals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -12,10 +13,15 @@ const food = (dayKey: string, kcal: number, name = `Food ${kcal}`): NewEntry => 
   dayKey,
   loggedAt: `${dayKey}T12:00:00.000Z`,
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal, proteinG: 1, carbsG: 1, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal, proteinG: 1, carbsG: 1, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -70,7 +76,12 @@ describe('useTodayCalories', () => {
     const entry = await act(() => services.entries.create(food('2026-11-20', 500)));
     await vi.waitFor(() => expect(result.current.loggedKcal).toBe(500));
 
-    await act(() => services.entries.update(entry.id, { macros: { kcal: 650, proteinG: 1, carbsG: 1, fatG: 1 } }));
+    await act(() =>
+      services.entries.update(
+        entry.id,
+        foodPatch(entry, { macros: { kcal: 650, proteinG: 1, carbsG: 1, fatG: 1 } }),
+      ),
+    );
     await vi.waitFor(() => expect(result.current.loggedKcal).toBe(650));
 
     await act(() => services.entries.delete(entry.id));
@@ -85,7 +96,10 @@ describe('useTodayCalories', () => {
     // A pull writes behind the repositories' backs and then announces the change as remote.
     let stored: ReturnType<typeof food>[] = [];
     const { result, services } = await setup(async (s) => {
-      s.entries = { ...s.entries, listByDay: async () => stored.map((e, i) => ({ ...e, id: `e${i}` })) } as never;
+      s.entries = {
+        ...s.entries,
+        listByDay: async () => stored.map((e, i) => ({ ...e, id: `e${i}` })),
+      } as never;
     });
     expect(result.current.loggedKcal).toBe(0);
 
@@ -110,6 +124,8 @@ describe('useTodayCalories', () => {
       vi.advanceTimersByTime(60_000);
     });
 
-    await vi.waitFor(() => expect(result.current).toMatchObject({ loggedKcal: 250, goalKcal: 1800 }));
+    await vi.waitFor(() =>
+      expect(result.current).toMatchObject({ loggedKcal: 250, goalKcal: 1800 }),
+    );
   });
 });

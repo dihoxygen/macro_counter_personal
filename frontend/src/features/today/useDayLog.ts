@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { CalorieGoal, LogEntry, ProteinGoal } from '../../data/records';
 import { goalForDay } from '../../domain/goals';
-import { sumMacros } from '../../domain/nutrition/totals';
+import { entryTotal, sumMacros } from '../../domain/nutrition/totals';
 import type { DayKey } from '../../domain/types';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
 
@@ -39,14 +39,16 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([services.entries.listByDay(dayKey), services.goals.listAll(), services.calorieGoals.listAll()]).then(
-      ([list, history, calorieHistory]) => {
-        if (!active) return;
-        setEntries(list);
-        setGoals(history);
-        setCalorieGoals(calorieHistory);
-      },
-    );
+    void Promise.all([
+      services.entries.listByDay(dayKey),
+      services.goals.listAll(),
+      services.calorieGoals.listAll(),
+    ]).then(([list, history, calorieHistory]) => {
+      if (!active) return;
+      setEntries(list);
+      setGoals(history);
+      setCalorieGoals(calorieHistory);
+    });
     return () => {
       active = false;
     };
@@ -54,7 +56,7 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
 
   return {
     entries,
-    totals: sumMacros(entries.map((e) => e.macros)),
+    totals: sumMacros(entries.map(entryTotal)),
     goalG: goalForDay(goals, dayKey, 'grams'),
     /** The calorie goal that applied on this day (feature 008), shown against the day's calories. */
     goalKcal: goalForDay(calorieGoals, dayKey, 'kcal'),

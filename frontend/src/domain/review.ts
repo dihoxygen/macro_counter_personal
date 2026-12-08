@@ -63,7 +63,10 @@ export function removeItem(state: ReviewState, index: number): ReviewState {
 }
 
 /** Adds an item the user entered by hand during review; it is logged with source 'manual'. */
-export function addItem(state: ReviewState, item: Pick<ReviewItem, 'name' | 'portion' | 'macros'>): ReviewState {
+export function addItem(
+  state: ReviewState,
+  item: Pick<ReviewItem, 'name' | 'portion' | 'macros'>,
+): ReviewState {
   if (item.name.trim() === '') throw new RangeError('name is required');
   assertMacros(item.macros);
   assertNonNegative(item.portion.amount, 'portion amount');
@@ -84,7 +87,11 @@ export function addItem(state: ReviewState, item: Pick<ReviewItem, 'name' | 'por
 }
 
 /** Not a value edit: nothing about the food's nutrition changes, so its source and any acceptance stand. */
-export function setItemMeal(state: ReviewState, index: number, mealCategory: MealCategory): ReviewState {
+export function setItemMeal(
+  state: ReviewState,
+  index: number,
+  mealCategory: MealCategory,
+): ReviewState {
   return replace(state, index, { ...itemAt(state, index), mealCategory });
 }
 
@@ -108,12 +115,17 @@ export function reviewTotal(state: ReviewState): Macros {
 export function toEntries(state: ReviewState, now: Date): NewEntry[] {
   return state.items.map((item, index) => ({
     name: item.name,
-    quantity: item.portion,
-    macros: item.macros,
-    source: item.origin === 'manual' ? 'manual' : item.edited ? 'ai-edited' : 'ai',
+    items: [
+      {
+        name: item.name,
+        quantity: item.portion,
+        macros: item.macros,
+        source: item.origin === 'manual' ? 'manual' : item.edited ? 'ai-edited' : 'ai',
+        savedFoodId: null,
+      },
+    ],
     dayKey: toDayKey(now),
     loggedAt: new Date(now.getTime() + index).toISOString(),
-    savedFoodId: null,
     mealCategory: item.mealCategory ?? categoryForTime(now),
   }));
 }

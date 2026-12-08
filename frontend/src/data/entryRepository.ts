@@ -1,5 +1,5 @@
 import type { DayKey } from '../domain/types';
-import { RECORD_SCHEMA_VERSION, syncTransaction, type Db, type SyncTransaction } from './db';
+import { ENTRY_SCHEMA_VERSION, syncTransaction, type Db, type SyncTransaction } from './db';
 import { newId } from './ids';
 import { enqueue } from './outbox';
 import { EntryVersionSchema, LogEntrySchema, type ChangeType, type LogEntry } from './records';
@@ -23,7 +23,7 @@ export class IdbEntryRepository implements EntryRepository {
       versionId: newId(),
       createdAt: now,
       updatedAt: now,
-      schemaVersion: RECORD_SCHEMA_VERSION,
+      schemaVersion: ENTRY_SCHEMA_VERSION,
     });
     const tx = syncTransaction(this.db);
     await tx.objectStore('entries').add(entry);
@@ -54,16 +54,14 @@ export class IdbEntryRepository implements EntryRepository {
     const tx = syncTransaction(this.db);
     const existing = await tx.objectStore('entries').get(id);
     if (!existing) throw new Error(`entry ${id} not found`);
-    const { name, quantity, macros, source, mealCategory } = patch;
+    const { name, items, mealCategory } = patch;
     const changed = {
       ...existing,
       ...(name !== undefined && { name }),
-      ...(quantity !== undefined && { quantity }),
-      ...(macros !== undefined && { macros }),
-      ...(source !== undefined && { source }),
+      ...(items !== undefined && { items }),
       ...(mealCategory !== undefined && { mealCategory }),
     };
-    // History holds real changes only (research R14).
+    // History holds real changes only (research R14). The comparison is deep, so one food's amount is a change.
     if (JSON.stringify(changed) === JSON.stringify(existing)) {
       await tx.done;
       return existing;
@@ -102,7 +100,13 @@ export async function keepAsVersion(
   replacedAt: string,
 ): Promise<void> {
   const { versionId, id, ...fields } = entry;
-  const version = EntryVersionSchema.parse({ ...fields, id: versionId, entryId: id, changeType, replacedAt });
+  const version = EntryVersionSchema.parse({
+    ...fields,
+    id: versionId,
+    entryId: id,
+    changeType,
+    replacedAt,
+  });
   await tx.objectStore('entryVersions').put(version);
   await enqueue(tx, `version:${versionId}`, 'insert');
 }

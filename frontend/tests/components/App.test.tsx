@@ -1,3 +1,4 @@
+import { saveFoodFrom, withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,10 +13,15 @@ const entry = (name: string): NewEntry => ({
   dayKey: toDayKey(new Date()),
   loggedAt: new Date().toISOString(),
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -30,7 +36,9 @@ describe('App shell', () => {
     await renderWithServices(<App />);
 
     await user.click(await screen.findByRole('button', { name: 'Previous days' }));
-    expect(await screen.findByRole('heading', { level: 1, name: /previous days/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /previous days/i }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /back/i }));
     expect(await screen.findByRole('heading', { level: 1, name: /today/i })).toBeInTheDocument();
@@ -70,7 +78,9 @@ describe('App shell', () => {
     expect(screen.getByRole('form', { name: 'Edit Greek yogurt' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Previous days' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Today', hidden: true })).not.toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Today', hidden: true }),
+    ).not.toBeVisible();
 
     await user.click(screen.getByRole('button', { name: /back/i }));
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
@@ -93,7 +103,9 @@ describe('App shell', () => {
 
   it('an open card keeps its edits across a visit to Goal settings, and uses the new goal (Q14)', async () => {
     const user = userEvent.setup();
-    const services = await createTestServices({ estimateFromText: vi.fn(async () => estimateOf(bananaItem)) as never });
+    const services = await createTestServices({
+      estimateFromText: vi.fn(async () => estimateOf(bananaItem)) as never,
+    });
     await services.goals.setGoal(toDayKey(new Date()), 150);
     await renderWithServices(<App />, services);
     const composer = await screen.findByRole('region', { name: 'Log food' });
@@ -116,10 +128,15 @@ describe('App shell', () => {
     await user.click(proteinForm.getByRole('button', { name: /save/i }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-    expect(within(screen.getByRole('group', { name: 'Banana' })).getByText('20 g')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: 'Banana' })).getByText('20 g'),
+    ).toBeInTheDocument();
     expect(screen.getByText('+20 g pending')).toBeInTheDocument();
     await vi.waitFor(() =>
-      expect(screen.getByRole('progressbar', { name: 'Protein toward goal' })).toHaveAttribute('aria-valuemax', '120'),
+      expect(screen.getByRole('progressbar', { name: 'Protein toward goal' })).toHaveAttribute(
+        'aria-valuemax',
+        '120',
+      ),
     );
   });
 });
@@ -128,7 +145,10 @@ describe('App shell', () => {
 describe('the pinned calorie bar', () => {
   const calorieBar = () => screen.getByRole('region', { name: 'Calorie goal' });
 
-  async function withGoal(kcal: number | null = 2000, prepare?: (services: Services) => Promise<unknown>) {
+  async function withGoal(
+    kcal: number | null = 2000,
+    prepare?: (services: Services) => Promise<unknown>,
+  ) {
     const services = await createTestServices();
     if (kcal !== null) await services.calorieGoals.setGoal(toDayKey(new Date()), kcal);
     await prepare?.(services);
@@ -148,7 +168,9 @@ describe('the pinned calorie bar', () => {
 
   it("sits above every screen's header and shows today's calories on each", async () => {
     const { user } = await withGoal(2000, (s) =>
-      s.entries.create({ ...entry('Oats'), macros: { kcal: 500, proteinG: 17, carbsG: 66, fatG: 7 } }),
+      s.entries.create(
+        withFood(entry('Oats'), { macros: { kcal: 500, proteinG: 17, carbsG: 66, fatG: 7 } }),
+      ),
     );
     await vi.waitFor(() => expect(calorieBar()).toHaveTextContent('500 / 2,000 kcal'));
 
@@ -162,18 +184,28 @@ describe('the pinned calorie bar', () => {
       await user.click(screen.getByRole('button', { name: button }));
       const title = await screen.findByRole('heading', { level: 1, name: heading });
       expect(calorieBar()).toHaveTextContent('500 / 2,000 kcal');
-      expect(calorieBar().compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        calorieBar().compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       await user.click(screen.getByRole('button', { name: /back/i }));
       await screen.findByRole('heading', { level: 1, name: 'Today' });
     }
-    expect(calorieBar().compareDocumentPosition(screen.getByRole('heading', { level: 1, name: 'Today' })) &
-      Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      calorieBar().compareDocumentPosition(
+        screen.getByRole('heading', { level: 1, name: 'Today' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('keeps showing today while Previous days shows another day', async () => {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const { user } = await withGoal(2000, (s) =>
-      s.entries.create({ ...entry('Old dinner'), dayKey: toDayKey(yesterday), macros: { kcal: 900, proteinG: 40, carbsG: 0, fatG: 0 } }),
+      s.entries.create(
+        withFood(
+          { ...entry('Old dinner'), dayKey: toDayKey(yesterday) },
+          { macros: { kcal: 900, proteinG: 40, carbsG: 0, fatG: 0 } },
+        ),
+      ),
     );
 
     await user.click(await screen.findByRole('button', { name: 'Previous days' }));
@@ -183,7 +215,10 @@ describe('the pinned calorie bar', () => {
 
   it('updates when food is logged from Recent foods, without a reload', async () => {
     const { user } = await withGoal(2000, (s) =>
-      s.savedFoods.upsertFromEntry({ ...entry('Greek yogurt'), dayKey: '2026-01-01', loggedAt: '2026-01-01T08:00:00.000Z' }),
+      saveFoodFrom(s.savedFoods, {
+        ...entry('Greek yogurt'),
+        loggedAt: '2026-01-01T08:00:00.000Z',
+      }),
     );
 
     await user.click(await screen.findByRole('button', { name: 'More recent foods' }));
@@ -194,7 +229,9 @@ describe('the pinned calorie bar', () => {
   });
 
   it("shows an open estimate's calories as pending, not logged", async () => {
-    const services = await createTestServices({ estimateFromText: vi.fn(async () => estimateOf(bananaItem)) as never });
+    const services = await createTestServices({
+      estimateFromText: vi.fn(async () => estimateOf(bananaItem)) as never,
+    });
     await services.calorieGoals.setGoal(toDayKey(new Date()), 2000);
     const user = userEvent.setup();
     await renderWithServices(<App />, services);
@@ -202,7 +239,9 @@ describe('the pinned calorie bar', () => {
 
     await user.type(within(composer).getByLabelText('What did you eat?'), 'banana{Enter}');
 
-    await vi.waitFor(() => expect(calorieBar()).toHaveTextContent(`+${Math.round(bananaItem.macros.kcal)} kcal pending`));
+    await vi.waitFor(() =>
+      expect(calorieBar()).toHaveTextContent(`+${Math.round(bananaItem.macros.kcal)} kcal pending`),
+    );
     expect(calorieBar()).toHaveTextContent('0 / 2,000 kcal');
   });
 
@@ -227,6 +266,8 @@ describe('the pinned calorie bar', () => {
     await user.click(screen.getByRole('button', { name: 'Goal settings' }));
     const again = within(await screen.findByRole('form', { name: /calorie goal/i }));
     await user.click(await again.findByRole('button', { name: /clear goal/i }));
-    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Calorie goal' })).not.toBeInTheDocument());
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Calorie goal' })).not.toBeInTheDocument(),
+    );
   });
 });

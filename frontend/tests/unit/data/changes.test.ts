@@ -1,3 +1,4 @@
+import { saveFoodFrom } from '../../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { createChanges, type ChangedType } from '../../../src/data/changes';
 import { openDb } from '../../../src/data/db';
@@ -8,10 +9,15 @@ const banana: NewEntry = {
   dayKey: '2026-11-20',
   loggedAt: '2026-11-20T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 120, unit: 'g' },
-  macros: { kcal: 107, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 120, unit: 'g' },
+      macros: { kcal: 107, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 };
 
@@ -65,7 +71,7 @@ describe('createUserRepositories', () => {
 
     await repos.goals.setGoal('2026-11-20', 150);
     await repos.calorieGoals.setGoal('2026-11-20', 2000);
-    await repos.savedFoods.upsertFromEntry(banana);
+    await saveFoodFrom(repos.savedFoods, banana);
 
     expect(heard).toEqual([
       [['goal'], 'local'],

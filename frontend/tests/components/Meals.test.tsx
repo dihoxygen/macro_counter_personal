@@ -24,10 +24,15 @@ const logged = (id: string, name: string, mealCategory: LogEntry['mealCategory']
   dayKey: '2026-11-04',
   loggedAt: breakfastTime.toISOString(),
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros,
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros,
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory,
 });
 
@@ -37,7 +42,11 @@ describe('MealCategoryField', () => {
 
     const field = screen.getByRole('combobox', { name: 'Meal' });
     expect(field).toHaveValue('lunch');
-    expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks']);
+    expect(
+      within(field)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks']);
   });
 
   it('reports a change', async () => {
@@ -70,36 +79,63 @@ describe('the logging forms', () => {
 
   it('pre-fills the manual form, and saving needs no extra step', { timeout: 20_000 }, async () => {
     const user = userEvent.setup();
-    const { services } = await renderWithServices(<ManualEntryForm onSaved={() => undefined} />, { now: () => breakfastTime });
+    const { services } = await renderWithServices(<ManualEntryForm onSaved={() => undefined} />, {
+      now: () => breakfastTime,
+    });
     expect(screen.getByRole('combobox', { name: 'Meal' })).toHaveValue('breakfast');
 
     await fill(user);
 
     await vi.waitFor(async () =>
-      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([{ mealCategory: 'breakfast' }]),
+      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([
+        { mealCategory: 'breakfast' },
+      ]),
     );
   });
 
   it('saves the meal chosen on the manual form', { timeout: 20_000 }, async () => {
     const user = userEvent.setup();
-    const { services } = await renderWithServices(<ManualEntryForm onSaved={() => undefined} />, { now: () => breakfastTime });
+    const { services } = await renderWithServices(<ManualEntryForm onSaved={() => undefined} />, {
+      now: () => breakfastTime,
+    });
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Meal' }), 'Snacks');
     await fill(user);
 
     await vi.waitFor(async () =>
-      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([{ mealCategory: 'snacks' }]),
+      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([
+        { mealCategory: 'snacks' },
+      ]),
     );
   });
 
   it('gives each item of an estimate its own field', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn(async () => undefined);
-    const item = { portion: { amount: 1, unit: 'g' as const }, portionDescription: '', macros, flags: [] };
-    const state = startReview({ items: [{ ...item, name: 'Egg' }, { ...item, name: 'Toast' }] } as never);
-    render(<ReviewEstimate initial={state} onConfirm={onConfirm} onDiscard={() => undefined} now={() => breakfastTime} />);
+    const item = {
+      portion: { amount: 1, unit: 'g' as const },
+      portionDescription: '',
+      macros,
+      flags: [],
+    };
+    const state = startReview({
+      items: [
+        { ...item, name: 'Egg' },
+        { ...item, name: 'Toast' },
+      ],
+    } as never);
+    render(
+      <ReviewEstimate
+        initial={state}
+        onConfirm={onConfirm}
+        onDiscard={() => undefined}
+        now={() => breakfastTime}
+      />,
+    );
 
-    const toast = within(screen.getByRole('group', { name: 'Toast' })).getByRole('combobox', { name: 'Meal' });
+    const toast = within(screen.getByRole('group', { name: 'Toast' })).getByRole('combobox', {
+      name: 'Meal',
+    });
     expect(toast).toHaveValue('breakfast');
     await user.selectOptions(toast, 'Lunch');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -122,16 +158,21 @@ describe('the logging forms', () => {
       lastUsedAt: breakfastTime.toISOString(),
     };
     const onLogged = vi.fn();
-    const { services } = await renderWithServices(<RelogForm food={food} onLogged={onLogged} onBack={() => undefined} />, {
-      now: () => breakfastTime,
-    });
+    const { services } = await renderWithServices(
+      <RelogForm food={food} onLogged={onLogged} onBack={() => undefined} />,
+      {
+        now: () => breakfastTime,
+      },
+    );
     expect(screen.getByRole('combobox', { name: 'Meal' })).toHaveValue('breakfast');
 
     await user.click(screen.getByRole('button', { name: 'Log' }));
 
     await vi.waitFor(() => expect(onLogged).toHaveBeenCalled());
     await vi.waitFor(async () =>
-      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([{ mealCategory: 'breakfast' }]),
+      expect(await services.entries.listByDay('2026-11-04')).toMatchObject([
+        { mealCategory: 'breakfast' },
+      ]),
     );
   });
 });
@@ -141,7 +182,14 @@ describe('the entry editor', () => {
     const services = await createTestServices();
     const created = await services.entries.create({ ...logged('x', 'Egg', 'lunch') } as NewEntry);
     const update = vi.spyOn(services.entries, 'update');
-    await renderWithServices(<EntryEditor entry={{ ...created, mealCategory }} onClose={() => undefined} onChanged={() => undefined} />, services);
+    await renderWithServices(
+      <EntryEditor
+        entry={{ ...created, mealCategory }}
+        onClose={() => undefined}
+        onChanged={() => undefined}
+      />,
+      services,
+    );
     return { created, update };
   }
 
@@ -154,7 +202,10 @@ describe('the entry editor', () => {
     await user.selectOptions(field, 'Dinner');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(update).toHaveBeenCalledWith(created.id, expect.objectContaining({ mealCategory: 'dinner' }));
+    expect(update).toHaveBeenCalledWith(
+      created.id,
+      expect.objectContaining({ mealCategory: 'dinner' }),
+    );
   });
 
   it('leaves an uncategorized entry uncategorized if no meal was chosen', async () => {
@@ -171,7 +222,12 @@ describe('EntryList', () => {
   it('groups entries by meal with a heading and subtotal', () => {
     render(
       <EntryList
-        entries={[logged('a', 'Egg', 'breakfast'), logged('b', 'Soup', 'lunch'), logged('c', 'Toast', 'breakfast'), logged('d', 'Tea', null)]}
+        entries={[
+          logged('a', 'Egg', 'breakfast'),
+          logged('b', 'Soup', 'lunch'),
+          logged('c', 'Toast', 'breakfast'),
+          logged('d', 'Tea', null),
+        ]}
         onSelect={() => undefined}
       />,
     );
@@ -186,12 +242,18 @@ describe('EntryList', () => {
   });
 
   it('keeps every entry reachable in one list', () => {
-    render(<EntryList entries={[logged('a', 'Egg', 'breakfast'), logged('b', 'Soup', 'lunch')]} onSelect={() => undefined} />);
+    render(
+      <EntryList
+        entries={[logged('a', 'Egg', 'breakfast'), logged('b', 'Soup', 'lunch')]}
+        onSelect={() => undefined}
+      />,
+    );
 
-    expect(within(screen.getByRole('list', { name: /entries/i })).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      expect.stringContaining('Egg'),
-      expect.stringContaining('Soup'),
-    ]);
+    expect(
+      within(screen.getByRole('list', { name: /entries/i }))
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringContaining('Egg'), expect.stringContaining('Soup')]);
   });
 
   it('hands back the entry that was picked', async () => {

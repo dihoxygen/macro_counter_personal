@@ -36,9 +36,9 @@ describe('openDb', () => {
     db.close();
   });
 
-  it('writes meta.schemaVersion = 3', async () => {
+  it('writes meta.schemaVersion = 4', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(3);
+    expect(await db.get('meta', 'schemaVersion')).toBe(4);
     db.close();
   });
 
@@ -49,7 +49,7 @@ describe('openDb', () => {
     first.close();
     const second = await openDb(name);
     expect(await second.get('meta', 'marker')).toBe(99);
-    expect(await second.get('meta', 'schemaVersion')).toBe(3);
+    expect(await second.get('meta', 'schemaVersion')).toBe(4);
     second.close();
   });
 });
@@ -126,16 +126,21 @@ describe('per-account databases (FR-016)', () => {
       'quarantine',
       'savedFoods',
     ]);
-    expect(await b.get('meta', 'schemaVersion')).toBe(3);
+    expect(await b.get('meta', 'schemaVersion')).toBe(4);
 
     await new IdbEntryRepository(a).create({
       dayKey: '2026-10-14',
       loggedAt: '2026-10-14T08:00:00.000Z',
       name: 'Banana',
-      quantity: { amount: 118, unit: 'g' },
-      macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
-      source: 'manual',
-      savedFoodId: null,
+      items: [
+        {
+          name: 'Banana',
+          quantity: { amount: 118, unit: 'g' },
+          macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
+          source: 'manual',
+          savedFoodId: null,
+        },
+      ],
       mealCategory: 'lunch',
     });
 

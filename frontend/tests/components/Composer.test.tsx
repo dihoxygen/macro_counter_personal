@@ -196,10 +196,15 @@ describe('Composer: describe on Today', () => {
       dayKey: today(),
       loggedAt: new Date().toISOString(),
       name: 'Logged',
-      quantity: { amount: 100, unit: 'g' },
-      macros: { kcal: 384, proteinG: 96, carbsG: 0, fatG: 0 },
-      source: 'manual',
-      savedFoodId: null,
+      items: [
+        {
+          name: 'Logged',
+          quantity: { amount: 100, unit: 'g' },
+          macros: { kcal: 384, proteinG: 96, carbsG: 0, fatG: 0 },
+          source: 'manual',
+          savedFoodId: null,
+        },
+      ],
       mealCategory: 'lunch',
     });
     await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
@@ -298,7 +303,7 @@ describe('Composer: review behaviour (ported)', () => {
     await user.click(confirm);
 
     await vi.waitFor(async () =>
-      expect((await services.entries.listByDay(today()))[0]!.macros.kcal).toBe(400),
+      expect((await services.entries.listByDay(today()))[0]!.items[0]!.macros.kcal).toBe(400),
     );
   });
 
@@ -330,8 +335,8 @@ describe('Composer: review behaviour (ported)', () => {
 
     await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(1));
     const [entry] = await services.entries.listByDay(today());
-    expect(entry!.macros.proteinG).toBe(2);
-    expect(entry!.source).toBe('ai-edited');
+    expect(entry!.items[0]!.macros.proteinG).toBe(2);
+    expect(entry!.items[0]!.source).toBe('ai-edited');
   });
 
   it('rejects an invalid edit with an inline error', async () => {
@@ -355,7 +360,7 @@ describe('Composer: review behaviour (ported)', () => {
 
     await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(2));
     const entries = await services.entries.listByDay(today());
-    expect(entries.map((e) => [e.name, e.source])).toEqual([
+    expect(entries.map((e) => [e.name, e.items[0]!.source])).toEqual([
       ['Egg', 'ai'],
       ['Toast', 'ai'],
     ]);

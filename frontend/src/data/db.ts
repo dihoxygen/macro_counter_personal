@@ -7,15 +7,20 @@ import {
 } from 'idb';
 import { z } from 'zod';
 import { newId } from './ids';
+import { ENTRY_SCHEMA_VERSION, isSingleFoodRecord, toMealRecord } from './mealConversion';
 import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
 import { runMigrations, type Migration } from './migrations';
 
 /** The single-user database from before feature 003; adopted once by the owner (legacyAdoption.ts). */
 export const DB_NAME = 'macro-counter';
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
-/** The shape of a record on the wire, separate from the database's own version (data-model.md). */
+/**
+ * The shape of a food, protein goal or calorie goal on the wire, separate from the database's own version
+ * (data-model.md). Entries and versions have their own: ENTRY_SCHEMA_VERSION, 2 since feature 009.
+ */
 export const RECORD_SCHEMA_VERSION = 1;
+export { ENTRY_SCHEMA_VERSION };
 
 export type OutboxKey =
   | `entry:${string}`
@@ -78,6 +83,20 @@ export function syncTransaction(db: Db): SyncTransaction {
 interface UpgradeCtx {
   db: Db;
   tx: IDBPTransaction<MacroDb, StoreNames<MacroDb>[], 'versionchange'>;
+  /**
+   * Runs record work after the work of earlier versions, inside the upgrade transaction: an old database upgraded
+   * several versions at once must see each step's records in order. A failure aborts the whole upgrade, so the old
+   * data stays as it was, not half converted.
+   */
+  afterEarlierWork(work: () => Promise<void>): void;
+}
+
+/** An entry as it was stored before feature 009: one food (schema v1). */
+interface SingleFoodEntry {
+  id: string;
+  name: string;
+  quantity: { unit: string };
+  savedFoodId?: string | null;
 }
 
 /**
@@ -91,15 +110,19 @@ async function prepareForFirstSync(tx: UpgradeCtx['tx']): Promise<void> {
   const foods = await tx.objectStore('savedFoods').getAll();
   const goals = await tx.objectStore('proteinGoals').getAll();
   const normalize = (name: string) => name.trim().toLowerCase();
-  const foodIds = new Map(foods.map((f) => [`${normalize(f.name)}|${f.referenceQuantity.unit}`, f.id]));
+  const foodIds = new Map(
+    foods.map((f) => [`${normalize(f.name)}|${f.referenceQuantity.unit}`, f.id]),
+  );
 
   let seq = 0;
   const queue = (key: OutboxKey) => outbox.put({ key, op: 'upsert', seq: ++seq });
   for (const food of foods) await queue(`food:${food.id}`);
   for (const goal of goals) await queue(`goal:${goal.id}`);
-  for (const entry of await entries.getAll()) {
-    const savedFoodId = entry.savedFoodId ?? foodIds.get(`${normalize(entry.name)}|${entry.quantity.unit}`) ?? null;
-    await entries.put({ ...entry, savedFoodId, versionId: newId(), mealCategory: null });
+  for (const stored of await entries.getAll()) {
+    const entry = stored as unknown as SingleFoodEntry;
+    const savedFoodId =
+      entry.savedFoodId ?? foodIds.get(`${normalize(entry.name)}|${entry.quantity.unit}`) ?? null;
+    await entries.put({ ...entry, savedFoodId, versionId: newId(), mealCategory: null } as never);
     await queue(`entry:${entry.id}`);
   }
   await tx.objectStore('meta').put(seq, 'outboxSeq');
@@ -122,32 +145,66 @@ const migrations: Migration<UpgradeCtx>[] = [
   },
   {
     version: 2,
-    up: ({ db, tx }) => {
+    up: ({ db, tx, afterEarlierWork }) => {
       const versions = db.createObjectStore('entryVersions', { keyPath: 'id' });
       versions.createIndex('entryId', 'entryId');
       versions.createIndex('dayKey', 'dayKey');
       versions.createIndex('replacedAt', 'replacedAt');
       db.createObjectStore('outbox', { keyPath: 'key' }).createIndex('seq', 'seq');
       db.createObjectStore('quarantine', { keyPath: 'key' });
-      // A failed migration must leave the old data as it was, not half converted.
-      void prepareForFirstSync(tx).catch(() => tx.abort());
+      afterEarlierWork(() => prepareForFirstSync(tx));
     },
   },
   {
     // Feature 008 (research R4): the calorie goal's own store. Nothing else changes.
     version: 3,
     up: ({ db }) => {
-      db.createObjectStore('calorieGoals', { keyPath: 'id' }).createIndex('effectiveFrom', 'effectiveFrom', {
-        unique: true,
-      });
+      db.createObjectStore('calorieGoals', { keyPath: 'id' }).createIndex(
+        'effectiveFrom',
+        'effectiveFrom',
+        {
+          unique: true,
+        },
+      );
+    },
+  },
+  {
+    // Feature 009 (research R4): every entry and version becomes a one-item meal, in place. Nothing is queued: the
+    // server converts its own copy, and ids, version ids and times are unchanged, so the next pull matches.
+    version: 4,
+    up: ({ tx, afterEarlierWork }) => {
+      afterEarlierWork(() => convertToMeals(tx));
     },
   },
 ];
 
+async function convertToMeals(tx: UpgradeCtx['tx']): Promise<void> {
+  for (const name of ['entries', 'entryVersions'] as const) {
+    const store = tx.objectStore(name);
+    for (const record of await store.getAll()) {
+      if (isSingleFoodRecord(record)) await store.put(toMealRecord(record) as never);
+    }
+  }
+}
+
 export function openDb(name: string = DB_NAME): Promise<Db> {
   return openDB<MacroDb>(name, SCHEMA_VERSION, {
     upgrade(db, oldVersion, newVersion, tx) {
-      runMigrations(migrations, oldVersion, newVersion ?? SCHEMA_VERSION, { db, tx });
+      let chain = Promise.resolve();
+      const afterEarlierWork = (work: () => Promise<void>) => {
+        chain = chain.then(work).catch(() => {
+          try {
+            tx.abort();
+          } catch {
+            // Already aborted by an earlier step.
+          }
+        });
+      };
+      runMigrations(migrations, oldVersion, newVersion ?? SCHEMA_VERSION, {
+        db,
+        tx,
+        afterEarlierWork,
+      });
       void tx.objectStore('meta').put(SCHEMA_VERSION, 'schemaVersion');
     },
   });

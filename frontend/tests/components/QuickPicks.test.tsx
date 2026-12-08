@@ -1,3 +1,4 @@
+import { saveFoodFrom } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,10 +17,15 @@ const food = (name: string, minute: number, overrides: Partial<NewEntry> = {}): 
   dayKey: '2026-10-01',
   loggedAt: new Date(Date.UTC(2026, 9, 1, 8, minute)).toISOString(),
   name,
-  quantity: { amount: 170, unit: 'g' },
-  macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
-  source: 'ai',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 170, unit: 'g' },
+      macros: { kcal: 100, proteinG: 17, carbsG: 6, fatG: 0.7 },
+      source: 'ai',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
   ...overrides,
 });
@@ -27,7 +33,7 @@ const food = (name: string, minute: number, overrides: Partial<NewEntry> = {}): 
 async function setup(names: string[], overrides: Partial<Services> = {}) {
   const user = userEvent.setup();
   const services = await createTestServices(overrides);
-  for (const [i, name] of names.entries()) await services.savedFoods.upsertFromEntry(food(name, i));
+  for (const [i, name] of names.entries()) await saveFoodFrom(services.savedFoods, food(name, i));
   const onNavigate = vi.fn();
   await renderWithServices(<TodayScreen onNavigate={onNavigate} />, services);
   const composer = await screen.findByRole('region', { name: 'Log food' });

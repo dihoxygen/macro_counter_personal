@@ -11,10 +11,15 @@ const entry = (dayKey: string, name: string, proteinG: number): NewEntry => ({
   dayKey,
   loggedAt: `${dayKey}T12:00:00.000Z`,
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -77,7 +82,9 @@ describe('DayView', () => {
 // Feature 008: each past day's calories against the calorie goal that applied that day (spec edge case "Past days").
 describe('DayView calories against the goal', () => {
   const calories = () =>
-    within(screen.getByRole('region', { name: /totals/i })).getByRole('group', { name: 'Calories' });
+    within(screen.getByRole('region', { name: /totals/i })).getByRole('group', {
+      name: 'Calories',
+    });
 
   it("shows the day's own calorie goal, not today's", async () => {
     const services = await createTestServices({ now: () => now });

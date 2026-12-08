@@ -1,3 +1,4 @@
+import { foodPatch } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,14 +19,20 @@ const banana: NewEntry = {
   dayKey: DAY,
   loggedAt: now.toISOString(),
   name: 'Banana',
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 10, carbsG: 20, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: 100, proteinG: 10, carbsG: 20, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 };
 
-const amount = (grams: number) => ({ quantity: { amount: grams, unit: 'g' as const } });
+const amount = (grams: number) =>
+  foodPatch(banana, { quantity: { amount: grams, unit: 'g' as const } });
 
 async function setup(): Promise<Services> {
   return createTestServices({ changes: createChanges(), now: () => now });
@@ -38,7 +45,10 @@ describe('EntryHistory', () => {
     await services.entries.update(entry.id, amount(200));
     const current = await services.entries.update(entry.id, amount(300));
 
-    await renderWithServices(<EntryHistory entry={current} onClose={() => undefined} onRestored={() => undefined} />, services);
+    await renderWithServices(
+      <EntryHistory entry={current} onClose={() => undefined} onRestored={() => undefined} />,
+      services,
+    );
     await screen.findAllByRole('button', { name: /restore/i });
 
     const items = within(screen.getByRole('list', { name: /versions/i })).getAllByRole('listitem');
@@ -57,12 +67,15 @@ describe('EntryHistory', () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
     const current = await services.entries.update(entry.id, amount(200));
-    await renderWithServices(<EntryHistory entry={current} onClose={() => undefined} onRestored={onRestored} />, services);
+    await renderWithServices(
+      <EntryHistory entry={current} onClose={() => undefined} onRestored={onRestored} />,
+      services,
+    );
 
     await user.click(await screen.findByRole('button', { name: /restore/i }));
 
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
-    expect((await services.entries.get(entry.id))!.quantity.amount).toBe(100);
+    expect((await services.entries.get(entry.id))!.items[0]!.quantity.amount).toBe(100);
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -70,7 +83,10 @@ describe('EntryHistory', () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
 
-    await renderWithServices(<EntryHistory entry={entry} onClose={() => undefined} onRestored={() => undefined} />, services);
+    await renderWithServices(
+      <EntryHistory entry={entry} onClose={() => undefined} onRestored={() => undefined} />,
+      services,
+    );
 
     expect(await screen.findByText(/no earlier versions/i)).toBeInTheDocument();
   });
@@ -82,7 +98,10 @@ describe('EntryHistory', () => {
     const [earlier] = await services.entryVersions.listForEntry(edited);
     const restored = await services.entryVersions.restore(earlier!.id);
 
-    await renderWithServices(<EntryHistory entry={restored} onClose={() => undefined} onRestored={() => undefined} />, services);
+    await renderWithServices(
+      <EntryHistory entry={restored} onClose={() => undefined} onRestored={() => undefined} />,
+      services,
+    );
     await screen.findAllByRole('button', { name: /restore/i });
 
     const items = within(screen.getByRole('list', { name: /versions/i })).getAllByRole('listitem');
@@ -93,7 +112,10 @@ describe('EntryHistory', () => {
   it('refreshes when another device adds to it', async () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
-    await renderWithServices(<EntryHistory entry={entry} onClose={() => undefined} onRestored={() => undefined} />, services);
+    await renderWithServices(
+      <EntryHistory entry={entry} onClose={() => undefined} onRestored={() => undefined} />,
+      services,
+    );
     await screen.findByText(/no earlier versions/i);
 
     await services.entries.update(entry.id, amount(200));
@@ -106,7 +128,10 @@ describe('EntryHistory', () => {
     const user = userEvent.setup();
     const services = await setup();
     const entry = await services.entries.create(banana);
-    await renderWithServices(<EntryEditor entry={entry} onClose={() => undefined} onChanged={() => undefined} />, services);
+    await renderWithServices(
+      <EntryEditor entry={entry} onClose={() => undefined} onChanged={() => undefined} />,
+      services,
+    );
 
     await user.click(screen.getByRole('button', { name: 'History' }));
     expect(await screen.findByRole('list', { name: /versions/i })).toBeInTheDocument();
@@ -121,7 +146,10 @@ describe('EntryHistory', () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
     const current = await services.entries.update(entry.id, amount(200));
-    await renderWithServices(<EntryEditor entry={current} onClose={() => undefined} onChanged={onChanged} />, services);
+    await renderWithServices(
+      <EntryEditor entry={current} onClose={() => undefined} onChanged={onChanged} />,
+      services,
+    );
 
     await user.click(screen.getByRole('button', { name: 'History' }));
     await user.click(await screen.findByRole('button', { name: /restore/i }));
@@ -134,7 +162,10 @@ describe('RecentlyDeleted', () => {
   it('shows nothing when nothing was deleted', async () => {
     const services = await setup();
 
-    const { container } = await renderWithServices(<RecentlyDeleted dayKey={DAY} refreshKey={0} onRestored={() => undefined} />, services);
+    const { container } = await renderWithServices(
+      <RecentlyDeleted dayKey={DAY} refreshKey={0} onRestored={() => undefined} />,
+      services,
+    );
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
@@ -145,7 +176,10 @@ describe('RecentlyDeleted', () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
     await services.entries.delete(entry.id);
-    await renderWithServices(<RecentlyDeleted dayKey={DAY} refreshKey={0} onRestored={onRestored} />, services);
+    await renderWithServices(
+      <RecentlyDeleted dayKey={DAY} refreshKey={0} onRestored={onRestored} />,
+      services,
+    );
 
     await user.click(await screen.findByRole('button', { name: /recently deleted/i }));
     await user.click(await screen.findByRole('button', { name: /restore banana/i }));
