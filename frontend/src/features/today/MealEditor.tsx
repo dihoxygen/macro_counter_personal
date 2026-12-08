@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useServices } from '../../app/services';
 import type { LogEntry } from '../../data/records';
 import {
@@ -57,6 +57,15 @@ export function MealEditor({ entry, onClose, onChanged, startAdding = false }: P
   const [addError, setAddError] = useState<string | undefined>();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [lastFoodRemoved, setLastFoodRemoved] = useState(false);
+  const keepRef = useRef<HTMLButtonElement>(null);
+
+  // The question replaces the Save row at the bottom of the editor, which can be out of sight on a phone: bring it
+  // into view and focus Keep, the safe choice, so the tap on Remove visibly does something (owner feedback, V3).
+  useEffect(() => {
+    if (!lastFoodRemoved) return;
+    keepRef.current?.scrollIntoView?.({ block: 'center' });
+    keepRef.current?.focus();
+  }, [lastFoodRemoved]);
   const [showingHistory, setShowingHistory] = useState(false);
   const total = sumMacros(edit.items.map((item) => item.macros));
 
@@ -151,7 +160,7 @@ export function MealEditor({ entry, onClose, onChanged, startAdding = false }: P
             <button type="button" className="primary" onClick={() => void remove()}>
               Delete entry
             </button>
-            <button type="button" onClick={() => setLastFoodRemoved(false)}>
+            <button type="button" ref={keepRef} onClick={() => setLastFoodRemoved(false)}>
               Keep
             </button>
           </div>

@@ -221,7 +221,9 @@ test.describe('Re-add a recent meal (User Story 2)', () => {
       await page.getByRole('button', { name: `Remove ${name}` }).click();
     }
     await page.getByRole('button', { name: 'Remove Apple' }).click();
-    await expect(page.getByText('Delete this whole entry?')).toBeVisible();
+    // The question appears where the person is looking, not below the fold (owner feedback, V3).
+    await expect(page.getByText('Delete this whole entry?')).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
     await page.getByRole('button', { name: 'Delete entry' }).click();
 
     await expect(total(page, 'Calories')).toContainText('0 kcal');

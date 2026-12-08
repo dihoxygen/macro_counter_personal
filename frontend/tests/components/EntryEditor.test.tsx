@@ -343,6 +343,8 @@ describe('Editing a meal food by food', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Ham sandwich' }));
 
     expect(screen.getByText('Delete this whole entry?')).toBeInTheDocument();
+    // Focus moves to the question's safe answer, so the tap visibly does something.
+    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus();
     expect(food('Ham sandwich')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Keep' }));
     expect(screen.queryByText('Delete this whole entry?')).toBeNull();
