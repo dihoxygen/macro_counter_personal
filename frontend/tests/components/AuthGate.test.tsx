@@ -371,7 +371,8 @@ describe('AuthGate', () => {
       return (
         <p>
           data for {(services.entries as unknown as { owner: string }).owner} / ai{' '}
-          {services.aiBlockedReason ?? 'allowed'}
+          {services.aiBlockedReason ?? 'allowed'} / calories for{' '}
+          {(services.calorieGoals as unknown as { owner?: string }).owner ?? 'nobody'}
         </p>
       );
     }
@@ -381,6 +382,7 @@ describe('AuthGate', () => {
         entries: { owner },
         savedFoods: {},
         goals: {},
+        calorieGoals: { owner },
         log: {},
         devicePreferences: {},
         sync: fakeSync(),
@@ -405,7 +407,7 @@ describe('AuthGate', () => {
         },
       );
 
-      expect(await screen.findByText(`data for ${alice.id} / ai allowed`)).toBeInTheDocument();
+      expect(await screen.findByText(`data for ${alice.id} / ai allowed / calories for ${alice.id}`)).toBeInTheDocument();
       expect(device.setActiveAccount).toHaveBeenCalledWith({
         userId: alice.id,
         username: 'alice',
@@ -481,7 +483,7 @@ describe('AuthGate', () => {
           },
         );
 
-        expect(await screen.findByText(`data for ${bob.id} / ai offline`)).toBeInTheDocument();
+        expect(await screen.findByText(`data for ${bob.id} / ai offline`, { exact: false })).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent(
           'Offline – sign in or reconnect to use AI lookup',
         );
@@ -530,13 +532,13 @@ describe('AuthGate', () => {
           openUserData: vi.fn(async (id: string) => userData(id)),
         },
       );
-      await screen.findByText(`data for ${alice.id} / ai offline`);
+      await screen.findByText(`data for ${alice.id} / ai offline`, { exact: false });
 
       act(() => {
         window.dispatchEvent(new Event('online'));
       });
 
-      expect(await screen.findByText(`data for ${alice.id} / ai allowed`)).toBeInTheDocument();
+      expect(await screen.findByText(`data for ${alice.id} / ai allowed`, { exact: false })).toBeInTheDocument();
       expect(screen.queryByRole('status')).toBeNull();
     });
   });

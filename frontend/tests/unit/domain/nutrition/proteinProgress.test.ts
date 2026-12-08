@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proteinProgress } from '../../../../src/domain/nutrition/proteinProgress';
+import { proteinProgress } from '../../../../src/domain/nutrition/goalProgress';
 
 describe('proteinProgress', () => {
   it('returns null when there is no goal', () => {

@@ -43,6 +43,25 @@ public class SyncPullTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Calorie_goals_come_back_in_their_own_shape_and_a_cleared_one_has_null_kcal()
+    {
+        var (set, cleared) = (Guid.NewGuid(), Guid.NewGuid());
+        await _client.PushAsync(Now,
+            Upsert("calorieGoal", set, CalorieGoal(set, Now, 2200, "2026-11-03")),
+            Upsert("calorieGoal", cleared, CalorieGoal(cleared, Now, null, "2026-11-04")));
+
+        var changes = await _client.PullAllAsync();
+
+        Assert.Equal(["calorieGoal", "calorieGoal"], changes.Select(c => c.GetProperty("type").GetString()!));
+        var first = changes.Find("calorieGoal", set)!.Value.GetProperty("record");
+        Assert.Equal("2026-11-03", first.GetProperty("effectiveFrom").GetString());
+        Assert.Equal(2200, first.GetProperty("kcal").GetDouble());
+        Assert.False(first.TryGetProperty("grams", out _));
+        var second = changes.Find("calorieGoal", cleared)!.Value.GetProperty("record");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, second.GetProperty("kcal").ValueKind);
+    }
+
+    [Fact]
     public async Task Pages_follow_the_cursor_and_say_when_there_is_more()
     {
         var ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
@@ -87,14 +106,15 @@ public class SyncPullTests(PostgresFixture db) : IAsyncLifetime
         Assert.Equal(Iso(pushedAt), record.GetProperty("updatedAt").GetString());
         Assert.Equal(Iso(Start), record.GetProperty("createdAt").GetString());
         Assert.Equal(Iso(Start), record.GetProperty("loggedAt").GetString());
-        Assert.Equal(1, record.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(2, record.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("2026-11-04", record.GetProperty("dayKey").GetString());
-        Assert.Equal(33.333333333333336, record.GetProperty("quantity").GetProperty("amount").GetDouble());
-        Assert.Equal("g", record.GetProperty("quantity").GetProperty("unit").GetString());
-        Assert.Equal(123.456789, record.GetProperty("macros").GetProperty("kcal").GetDouble());
-        Assert.Equal(1.3, record.GetProperty("macros").GetProperty("proteinG").GetDouble());
-        Assert.Equal("manual", record.GetProperty("source").GetString());
-        Assert.Equal(food, record.GetProperty("savedFoodId").GetGuid());
+        var item = Assert.Single(record.GetProperty("items").EnumerateArray());
+        Assert.Equal(33.333333333333336, item.GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal("g", item.GetProperty("quantity").GetProperty("unit").GetString());
+        Assert.Equal(123.456789, item.GetProperty("macros").GetProperty("kcal").GetDouble());
+        Assert.Equal(1.3, item.GetProperty("macros").GetProperty("proteinG").GetDouble());
+        Assert.Equal("manual", item.GetProperty("source").GetString());
+        Assert.Equal(food, item.GetProperty("savedFoodId").GetGuid());
         Assert.Equal("breakfast", record.GetProperty("mealCategory").GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, record.GetProperty("restoredAt").ValueKind);
     }

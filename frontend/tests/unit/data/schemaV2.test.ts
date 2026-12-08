@@ -1,6 +1,7 @@
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
 import { openDb, type OutboxItem } from '../../../src/data/db';
+import { toMealRecord } from '../../../src/data/mealConversion';
 
 let n = 0;
 const uniqueName = () => `schema-v2-${++n}-${Date.now()}`;
@@ -39,8 +40,12 @@ async function v1Database(seed: { entries?: unknown[]; foods?: unknown[]; goals?
   const db = await openDB(name, 1, {
     upgrade(database) {
       database.createObjectStore('entries', { keyPath: 'id' }).createIndex('dayKey', 'dayKey');
-      database.createObjectStore('savedFoods', { keyPath: 'id' }).createIndex('lastUsedAt', 'lastUsedAt');
-      database.createObjectStore('proteinGoals', { keyPath: 'id' }).createIndex('effectiveFrom', 'effectiveFrom', { unique: true });
+      database
+        .createObjectStore('savedFoods', { keyPath: 'id' })
+        .createIndex('lastUsedAt', 'lastUsedAt');
+      database
+        .createObjectStore('proteinGoals', { keyPath: 'id' })
+        .createIndex('effectiveFrom', 'effectiveFrom', { unique: true });
       database.createObjectStore('meta');
     },
   });
@@ -58,6 +63,7 @@ describe('schema v2', () => {
   it('adds the sync stores and their indexes', async () => {
     const db = await openDb(uniqueName());
     expect([...db.objectStoreNames].sort()).toEqual([
+      'calorieGoals',
       'entries',
       'entryVersions',
       'meta',
@@ -67,7 +73,11 @@ describe('schema v2', () => {
       'savedFoods',
     ]);
     const tx = db.transaction(['entryVersions', 'outbox']);
-    expect([...tx.objectStore('entryVersions').indexNames].sort()).toEqual(['dayKey', 'entryId', 'replacedAt']);
+    expect([...tx.objectStore('entryVersions').indexNames].sort()).toEqual([
+      'dayKey',
+      'entryId',
+      'replacedAt',
+    ]);
     expect([...tx.objectStore('outbox').indexNames]).toEqual(['seq']);
     await tx.done;
     db.close();
@@ -75,7 +85,7 @@ describe('schema v2', () => {
 
   it('starts a new database at cursor 0 with an empty outbox', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(2);
+    expect(await db.get('meta', 'schemaVersion')).toBe(4);
     expect(await db.get('meta', 'sync.cursor')).toBe(0);
     expect(await db.get('meta', 'outboxSeq')).toBe(0);
     expect(await db.count('outbox')).toBe(0);
@@ -90,9 +100,11 @@ describe('the v1 to v2 migration', () => {
     const db = await openDb(name);
 
     const entry = await db.get('entries', 'e1');
-    expect(entry).toMatchObject({ ...v1Entry('e1', 'Egg'), mealCategory: null });
+    expect(entry).toMatchObject(
+      toMealRecord({ ...v1Entry('e1', 'Egg'), mealCategory: null } as never),
+    );
     expect(entry!.versionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await db.get('meta', 'schemaVersion')).toBe(2);
+    expect(await db.get('meta', 'schemaVersion')).toBe(4);
     db.close();
   });
 
@@ -106,7 +118,14 @@ describe('the v1 to v2 migration', () => {
     const db = await openDb(name);
 
     const items = bySeq(await db.getAll('outbox'));
-    expect(items.map((i) => i.key.split(':')[0])).toEqual(['food', 'food', 'goal', 'entry', 'entry', 'entry']);
+    expect(items.map((i) => i.key.split(':')[0])).toEqual([
+      'food',
+      'food',
+      'goal',
+      'entry',
+      'entry',
+      'entry',
+    ]);
     expect(items.every((i) => i.op === 'upsert')).toBe(true);
     expect(items.map((i) => i.seq)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(await db.get('meta', 'outboxSeq')).toBe(6);
@@ -122,8 +141,8 @@ describe('the v1 to v2 migration', () => {
 
     const db = await openDb(name);
 
-    expect((await db.get('entries', 'e1'))!.savedFoodId).toBe('f1');
-    expect((await db.get('entries', 'e2'))!.savedFoodId).toBeNull();
+    expect((await db.get('entries', 'e1'))!.items[0]!.savedFoodId).toBe('f1');
+    expect((await db.get('entries', 'e2'))!.items[0]!.savedFoodId).toBeNull();
     db.close();
   });
 
@@ -136,8 +155,27 @@ describe('the v1 to v2 migration', () => {
     const db = await openDb(name);
 
     const entry = await db.get('entries', 'e1');
-    expect(entry!.savedFoodId).toBe('other-food');
+    expect(entry!.items[0]!.savedFoodId).toBe('other-food');
     expect(entry!.updatedAt).toBe('2026-02-03T04:05:06.000Z');
+    db.close();
+  });
+});
+
+// Feature 008 (research R4): version 3 only adds the calorie goal store.
+describe('the migration to v3', () => {
+  it('adds an empty calorieGoals store and leaves every existing record as it was', async () => {
+    const name = await v1Database({
+      entries: [v1Entry('e1', 'Egg')],
+      foods: [v1Food('f1', 'Oats')],
+      goals: [v1Goal],
+    });
+    const db = await openDb(name);
+
+    expect(await db.count('calorieGoals')).toBe(0);
+    expect(await db.get('proteinGoals', 'goal-1')).toEqual(v1Goal);
+    expect(await db.get('savedFoods', 'f1')).toMatchObject(v1Food('f1', 'Oats'));
+    expect(await db.get('entries', 'e1')).toMatchObject({ name: 'Egg' });
+    expect(await db.get('meta', 'schemaVersion')).toBe(4);
     db.close();
   });
 });

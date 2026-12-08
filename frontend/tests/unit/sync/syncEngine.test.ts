@@ -5,12 +5,15 @@ import { createChanges } from '../../../src/data/changes';
 import { openDb, type Db } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { peek, pendingCount, quarantineCount } from '../../../src/data/outbox';
+import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { LogEntry } from '../../../src/data/records';
 import type { NewEntry } from '../../../src/data/repositories';
 import { IdbSavedFoodRepository } from '../../../src/data/savedFoodRepository';
 import { sumMacros } from '../../../src/domain/nutrition/totals';
-import { createSyncEngine, type SyncEngine } from '../../../src/sync/syncEngine';
+import { createSyncEngine, PUSH_MAX_BYTES, type SyncEngine } from '../../../src/sync/syncEngine';
+import { entryTotal } from '../../../src/domain/nutrition/totals';
+import { item, saveFoodFrom } from '../../../src/test/meals';
 
 const SERVER_NOW = '2026-11-04T09:00:00.000Z';
 
@@ -18,10 +21,15 @@ const banana: NewEntry = {
   dayKey: '2026-11-04',
   loggedAt: '2026-11-04T08:00:00.000Z',
   name: 'Banana',
-  quantity: { amount: 120, unit: 'g' },
-  macros: { kcal: 107.123456789, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: 'Banana',
+      quantity: { amount: 120, unit: 'g' },
+      macros: { kcal: 107.123456789, proteinG: 1.3, carbsG: 27.5, fatG: 0.4 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 };
 
@@ -66,7 +74,12 @@ let n = 0;
 beforeEach(async () => {
   db = await openDb(`sync-engine-test-${++n}-${Date.now()}`);
   api = new FakeApi();
-  engine = createSyncEngine({ db, api, changes: createChanges(), now: () => new Date('2026-11-04T08:30:00.000Z') });
+  engine = createSyncEngine({
+    db,
+    api,
+    changes: createChanges(),
+    now: () => new Date('2026-11-04T08:30:00.000Z'),
+  });
   entries = new IdbEntryRepository(db);
 });
 
@@ -96,7 +109,11 @@ describe('a round', () => {
     expect(request!.clientNow).toBe('2026-11-04T08:30:00.000Z');
     const upserts = request!.changes.filter((c) => c.type === 'entry');
     expect(upserts).toHaveLength(1);
-    expect(upserts[0]).toMatchObject({ op: 'upsert', id: entry.id, record: { name: 'Plantain', versionId: edited.versionId } });
+    expect(upserts[0]).toMatchObject({
+      op: 'upsert',
+      id: entry.id,
+      record: { name: 'Plantain', versionId: edited.versionId },
+    });
   });
 
   it('sends each replaced state as a version, so offline edits are not lost', async () => {
@@ -108,7 +125,11 @@ describe('a round', () => {
     await engine.runRound();
 
     const versions = api.pushes[0]!.changes.filter((c) => c.type === 'version');
-    expect(versions.map((v) => (v as { record: { name: string } }).record.name)).toEqual(['Banana', 'One', 'Two']);
+    expect(versions.map((v) => (v as { record: { name: string } }).record.name)).toEqual([
+      'Banana',
+      'One',
+      'Two',
+    ]);
     expect(versions.every((v) => v.op === 'insert')).toBe(true);
   });
 
@@ -120,7 +141,12 @@ describe('a round', () => {
 
     const change = api.pushes[0]!.changes.find((c) => c.type === 'entry')!;
     const version = await db.get('entryVersions', entry.versionId);
-    expect(change).toEqual({ type: 'entry', op: 'delete', id: entry.id, deletedAt: version!.replacedAt });
+    expect(change).toEqual({
+      type: 'entry',
+      op: 'delete',
+      id: entry.id,
+      deletedAt: version!.replacedAt,
+    });
   });
 
   it('sends a restore as its own kind of change', async () => {
@@ -155,7 +181,7 @@ describe('a round', () => {
 
   it('splits a large queue into pushes of 200', async () => {
     const foods = new IdbSavedFoodRepository(db);
-    for (let i = 0; i < 205; i++) await foods.upsertFromEntry({ ...banana, name: `Food ${i}` });
+    for (let i = 0; i < 205; i++) await saveFoodFrom(foods, { ...banana, name: `Food ${i}` });
 
     await engine.runRound();
 
@@ -168,7 +194,11 @@ describe('a round', () => {
     await new IdbProteinGoalRepository(db).setGoal('2026-11-04', 150);
     api.respond = (request) => ({
       revision: 2,
-      results: request.changes.map((c, i) => ({ type: c.type, id: c.id, status: i === 0 ? 'applied' : 'superseded' })),
+      results: request.changes.map((c, i) => ({
+        type: c.type,
+        id: c.id,
+        status: i === 0 ? 'applied' : 'superseded',
+      })),
     });
 
     await engine.runRound();
@@ -205,11 +235,15 @@ describe('a round', () => {
       return { revision: 1, results: [{ type: 'entry', id: entry.id, status: 'applied' }] };
     };
     await engine.runRound();
-    api.pages = [{ ...emptyPage, cursor: 1, changes: [{ type: 'entry', revision: 1, record: sent! }] }];
+    api.pages = [
+      { ...emptyPage, cursor: 1, changes: [{ type: 'entry', revision: 1, record: sent! }] },
+    ];
 
     await engine.runRound();
 
-    expect(sumMacros([(await entries.get(entry.id))!.macros])).toEqual(sumMacros([banana.macros]));
+    expect(sumMacros([entryTotal((await entries.get(entry.id))!)])).toEqual(
+      sumMacros([entryTotal(banana)]),
+    );
   });
 
   it('a change skipped by a pull while pending still ends up matching the server', async () => {
@@ -223,7 +257,13 @@ describe('a round', () => {
       results: request.changes.map((c) => ({ type: c.type, id: c.id, status: 'superseded' })),
     });
     // The server keeps a tombstone, and gives it a new revision, so the pull after the push brings it.
-    api.pages = [{ ...emptyPage, cursor: 3, changes: [{ type: 'entry', revision: 3, id: entry.id, deleted: true }] }];
+    api.pages = [
+      {
+        ...emptyPage,
+        cursor: 3,
+        changes: [{ type: 'entry', revision: 3, id: entry.id, deleted: true }],
+      },
+    ];
 
     await engine.runRound();
 
@@ -313,8 +353,11 @@ describe('a change made during a push', () => {
 
 describe('merges', () => {
   it('moves a merged food to its canonical id', async () => {
-    const food = await new IdbSavedFoodRepository(db).upsertFromEntry(banana);
-    api.respond = () => ({ revision: 1, results: [{ type: 'food', id: food.id, status: 'merged', canonicalId: 'canonical' }] });
+    const food = await saveFoodFrom(new IdbSavedFoodRepository(db), banana);
+    api.respond = () => ({
+      revision: 1,
+      results: [{ type: 'food', id: food.id, status: 'merged', canonicalId: 'canonical' }],
+    });
 
     await engine.runRound();
 
@@ -324,11 +367,92 @@ describe('merges', () => {
   });
 });
 
+describe('calorie goals (feature 008)', () => {
+  it('sends a calorie goal as its own kind of change', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2150.5);
+
+    await engine.runRound();
+
+    expect(api.pushes[0]!.changes).toEqual([
+      { type: 'calorieGoal', op: 'upsert', id: goal.id, record: goal },
+    ]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('moves a merged calorie goal to its canonical id', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2000);
+    api.respond = () => ({
+      revision: 1,
+      results: [{ type: 'calorieGoal', id: goal.id, status: 'merged', canonicalId: 'canonical' }],
+    });
+
+    await engine.runRound();
+
+    expect(await db.get('calorieGoals', goal.id)).toBeUndefined();
+    expect(await db.get('calorieGoals', 'canonical')).toMatchObject({ kcal: 2000 });
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('sets aside a calorie goal the server would refuse', async () => {
+    const goal = await new IdbCalorieGoalRepository(db).setGoal('2026-11-04', 2000);
+    await db.put('calorieGoals', { ...goal, kcal: 25000 });
+
+    await engine.runRound();
+
+    expect(api.pushes).toEqual([]);
+    expect(await quarantineCount(db)).toBe(1);
+  });
+});
+
+describe('push batches (feature 009)', () => {
+  /** A meal of 30 foods with long names: about 6 KiB on the wire. */
+  const bigMeal = (i: number): NewEntry => ({
+    ...banana,
+    name: `Meal ${i}`,
+    loggedAt: new Date(Date.parse(banana.loggedAt) + i).toISOString(),
+    items: Array.from({ length: 30 }, (_, j) =>
+      item(`Food ${j} with a long enough name to take some room`.padEnd(100, '.'), {
+        kcal: 1.123456789,
+        proteinG: 2.5,
+      }),
+    ),
+  });
+
+  it('splits a big backlog by size as well as count, and every meal still goes', async () => {
+    for (let i = 0; i < 200; i++) await entries.create(bigMeal(i));
+
+    await engine.runRound();
+
+    expect(api.pushes.length).toBeGreaterThan(1);
+    for (const push of api.pushes) {
+      expect(push.changes.length).toBeLessThanOrEqual(200);
+      expect(new TextEncoder().encode(JSON.stringify(push)).length).toBeLessThanOrEqual(
+        PUSH_MAX_BYTES,
+      );
+    }
+    expect(api.pushes.flatMap((p) => p.changes).length).toBe(200);
+    expect(await pendingCount(db)).toBe(0);
+    expect(await quarantineCount(db)).toBe(0);
+  });
+
+  it('still sends a small backlog in one push', async () => {
+    for (let i = 0; i < 5; i++) await entries.create({ ...banana, name: `Meal ${i}` });
+
+    await engine.runRound();
+
+    expect(api.pushes).toHaveLength(1);
+    expect(api.pushes[0]!.changes).toHaveLength(5);
+  });
+});
+
 describe('records the server would refuse', () => {
   it('are set aside before the push, and the rest goes on', async () => {
     const good = await entries.create(banana);
     const bad = await entries.create({ ...banana, name: 'Too much' });
-    await db.put('entries', { ...bad, quantity: { amount: 200_000, unit: 'g' } });
+    await db.put('entries', {
+      ...bad,
+      items: [{ ...bad.items[0]!, quantity: { amount: 200_000, unit: 'g' } }],
+    });
 
     await engine.runRound();
 
@@ -349,7 +473,9 @@ describe('records the server would refuse', () => {
     api.pushError = undefined;
     await engine.runRound();
 
-    expect(await db.get('quarantine', `entry:${second.id}`)).toMatchObject({ reason: 'day_key_changed' });
+    expect(await db.get('quarantine', `entry:${second.id}`)).toMatchObject({
+      reason: 'day_key_changed',
+    });
     expect(api.pushes.at(-1)!.changes.map((c) => c.id)).toEqual([first.id]);
   });
 });

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { ChangeType, EntryVersion, LogEntry } from '../../data/records';
+import { MEAL_LABELS } from '../../domain/meals';
 import { formatGrams, formatKcal } from '../../domain/nutrition/format';
+import { entryTotal } from '../../domain/nutrition/totals';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
 
 const CHANGE_LABELS: Record<ChangeType, string> = {
@@ -10,11 +12,27 @@ const CHANGE_LABELS: Record<ChangeType, string> = {
   restore: 'Replaced by a restore',
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function versionSummary(version: Pick<LogEntry, 'name' | 'quantity' | 'macros'>): string {
-  const { name, quantity, macros } = version;
-  return `${name}, ${quantity.amount} ${quantity.unit}, ${formatKcal(macros.kcal)}, ${formatGrams(macros.proteinG)} protein`;
+/**
+ * One state of an entry. A one-food entry reads as it always did; a meal shows its name, Meal, each food with its
+ * amount, and its total (feature 009, contracts §4).
+ */
+export function versionSummary(
+  version: Pick<LogEntry, 'name' | 'items'> & Partial<Pick<LogEntry, 'mealCategory'>>,
+): string {
+  const { name, items, mealCategory } = version;
+  if (items.length === 1) {
+    const { quantity, macros } = items[0]!;
+    return `${name}, ${quantity.amount} ${quantity.unit}, ${formatKcal(macros.kcal)}, ${formatGrams(macros.proteinG)} protein`;
+  }
+  const total = entryTotal(version);
+  const meal = mealCategory ? ` (${MEAL_LABELS[mealCategory]})` : '';
+  const foods = items
+    .map((item) => `${item.name} ${item.quantity.amount} ${item.quantity.unit}`)
+    .join(', ');
+  return `${name}${meal}: ${foods}; ${formatKcal(total.kcal)}, ${formatGrams(total.proteinG)} protein`;
 }
 
 interface Props {
@@ -26,7 +44,9 @@ interface Props {
 /** An entry's current state and the ones it replaced (FR-025). A restore can itself be undone here, so it applies at once. */
 export function EntryHistory({ entry, onClose, onRestored }: Props) {
   const services = useServices();
-  const [history, setHistory] = useState<{ current: LogEntry; versions: EntryVersion[] } | null>(null);
+  const [history, setHistory] = useState<{ current: LogEntry; versions: EntryVersion[] } | null>(
+    null,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const remote = useRemoteChanges('version', 'entry');
   const current = history?.current ?? entry;

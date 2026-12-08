@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proteinSegments } from '../../../../src/domain/nutrition/proteinProgress';
+import { proteinSegments } from '../../../../src/domain/nutrition/goalProgress';
 
 // Feature 004: the protein bar's logged and pending segments (data-model.md, Pending projection).
 describe('proteinSegments', () => {

@@ -31,10 +31,15 @@ function entry(i: number): LogEntry {
     dayKey: '2026-01-02',
     loggedAt: `2026-01-02T0${i}:00:00.000Z`,
     name: `Food ${i}`,
-    quantity: { amount: 100, unit: 'g' },
-    macros,
-    source: 'manual',
-    savedFoodId: null,
+    items: [
+      {
+        name: `Food ${i}`,
+        quantity: { amount: 100, unit: 'g' },
+        macros,
+        source: 'manual',
+        savedFoodId: null,
+      },
+    ],
     mealCategory: 'lunch',
   };
 }
@@ -126,7 +131,14 @@ describe('adoptLegacyData (FR-018: owner only, once, without loss)', () => {
     const target = await openDb(targetName);
     const items = await peek(target, 100);
     target.close();
-    expect(items.map((i) => i.key.split(':')[0])).toEqual(['food', 'food', 'goal', 'entry', 'entry', 'entry']);
+    expect(items.map((i) => i.key.split(':')[0])).toEqual([
+      'food',
+      'food',
+      'goal',
+      'entry',
+      'entry',
+      'entry',
+    ]);
     expect(items.every((i) => i.op === 'upsert')).toBe(true);
   });
 

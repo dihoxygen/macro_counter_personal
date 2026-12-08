@@ -138,6 +138,23 @@ code.
 
 Then sign in as the owner with the code from step 1.8.
 
+### Meal entries (feature 009, migration `MealEntries`)
+
+This migration turns every entry into a meal of 1 to 30 foods (an `items` jsonb column). It works with the app
+version before it: a trigger fills `items` for anything the old code writes, so migrate first and deploy after,
+as for any update.
+
+1. **Back up first.** Down cannot undo meals with more than one food: it refuses while any exist, so the only way
+   back after people have logged meals is the backup.
+2. Generate and apply the idempotent script (step 1.5). It adds `items`, back-fills one-food meals from the old
+   columns, and installs the expand-window trigger.
+3. Deploy. Open devices upgrade their local database on their next load and keep working offline.
+4. Check with the owner account: log a meal of several foods, re-add it from Recent meals, and see it on a second
+   device.
+5. In a **later** release, after this one is deployed everywhere, ship `DropLegacyEntryColumns`. It drops the
+   trigger, `macro_data.entry_items_from_legacy()` and the 8 old columns from `log_entries` and `entry_versions`
+   (specs/009-meal-entries/research.md R4).
+
 ## 4. Before inviting anyone else
 
 1. Run the production smoke check, quickstart **V12**

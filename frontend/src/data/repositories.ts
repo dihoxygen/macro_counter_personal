@@ -1,16 +1,18 @@
-import type { DayKey, MealCategory } from '../domain/types';
-import type { EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type { DayKey, MealCategory, MealItem } from '../domain/types';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
 
 // UI and domain code use these interfaces only; never IndexedDB directly (Principle III).
 
-/** Every new entry has a meal (FR-020); only entries from before categories existed have none. */
-export type NewEntry = Pick<
-  LogEntry,
-  'dayKey' | 'loggedAt' | 'name' | 'quantity' | 'macros' | 'source' | 'savedFoodId'
-> & { mealCategory: MealCategory };
+/**
+ * A meal of 1–30 foods (feature 009). Every new entry has a meal category (FR-020); only entries from before
+ * categories existed have none.
+ */
+export type NewEntry = Pick<LogEntry, 'dayKey' | 'loggedAt' | 'name' | 'items'> & {
+  mealCategory: MealCategory;
+};
 
-/** dayKey is fixed at creation and can never be changed (travel edge case). */
-export type EntryPatch = Partial<Pick<LogEntry, 'name' | 'quantity' | 'macros' | 'source'>> & {
+/** dayKey is fixed at creation and can never be changed (travel edge case). `items` replaces all the foods. */
+export type EntryPatch = Partial<Pick<LogEntry, 'name' | 'items'>> & {
   /** Never null: an entry cannot go back to Uncategorized (FR-022). */
   mealCategory?: MealCategory;
 };
@@ -22,13 +24,18 @@ export interface EntryRepository {
   listAll(): Promise<LogEntry[]>;
   /** Inclusive at both ends. */
   listByDayRange(from: DayKey, to: DayKey): Promise<LogEntry[]>;
+  /**
+   * Feature 009 (research R6): entries of 2 or more foods, newest first, one per distinct meal (the newest copy),
+   * from the 365 days up to `today`, at most `limit`.
+   */
+  listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]>;
   update(id: string, patch: EntryPatch): Promise<LogEntry>;
   delete(id: string): Promise<void>;
 }
 
 export interface SavedFoodRepository {
   /** Saves a confirmed food, matching an existing one by normalized name and unit (data-model.md). */
-  upsertFromEntry(entry: NewEntry): Promise<SavedFood>;
+  upsertFromItem(item: MealItem, usedAt: string): Promise<SavedFood>;
   get(id: string): Promise<SavedFood | undefined>;
   listAll(): Promise<SavedFood[]>;
   /** Most used in the 30 days ending on `today` first (FR-029). */
@@ -46,6 +53,14 @@ export interface ProteinGoalRepository {
   /** grams must be finite and > 0, or null to clear the goal from that day on. */
   setGoal(effectiveFrom: DayKey, grams: number | null): Promise<ProteinGoal>;
   listAll(): Promise<ProteinGoal[]>;
+}
+
+/** Feature 008: the daily calorie goal, apart from the protein goal so the two never conflict (research R1). */
+export interface CalorieGoalRepository {
+  /** kcal must be finite, > 0 and ≤ 20,000, or null to clear the goal from that day on. */
+  setGoal(effectiveFrom: DayKey, kcal: number | null): Promise<CalorieGoal>;
+  /** The full history, oldest first. */
+  listAll(): Promise<CalorieGoal[]>;
 }
 
 /**

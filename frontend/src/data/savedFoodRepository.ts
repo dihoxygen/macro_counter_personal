@@ -1,11 +1,11 @@
 import { quickPickWindowStart, rankQuickPicks } from '../domain/quickPicks';
-import type { DayKey } from '../domain/types';
+import type { DayKey, MealItem } from '../domain/types';
 import { RECORD_SCHEMA_VERSION, syncTransaction, type Db } from './db';
 import { newId } from './ids';
 import { laterThan } from './entryRepository';
 import { enqueue } from './outbox';
 import { SavedFoodSchema, type SavedFood } from './records';
-import type { NewEntry, SavedFoodRepository } from './repositories';
+import type { SavedFoodRepository } from './repositories';
 
 const normalize = (name: string) => name.trim().toLowerCase();
 
@@ -18,23 +18,25 @@ export class IdbSavedFoodRepository implements SavedFoodRepository {
     this.onWrite = onWrite;
   }
 
-  async upsertFromEntry(entry: NewEntry): Promise<SavedFood> {
+  async upsertFromItem(item: MealItem, usedAt: string): Promise<SavedFood> {
     const tx = syncTransaction(this.db);
     const store = tx.objectStore('savedFoods');
     const all = await store.getAll();
-    const key = normalize(entry.name);
-    const existing = all.find((f) => normalize(f.name) === key && f.referenceQuantity.unit === entry.quantity.unit);
+    const key = normalize(item.name);
+    const existing = all.find(
+      (f) => normalize(f.name) === key && f.referenceQuantity.unit === item.quantity.unit,
+    );
     const now = new Date().toISOString();
     const food = SavedFoodSchema.parse({
       id: existing?.id ?? newId(),
       createdAt: existing?.createdAt ?? now,
       updatedAt: existing ? laterThan(existing.updatedAt) : now,
       schemaVersion: RECORD_SCHEMA_VERSION,
-      name: existing?.name ?? entry.name.trim(),
-      referenceQuantity: entry.quantity,
-      macros: entry.macros,
-      source: entry.source,
-      lastUsedAt: entry.loggedAt,
+      name: existing?.name ?? item.name.trim(),
+      referenceQuantity: item.quantity,
+      macros: item.macros,
+      source: item.source,
+      lastUsedAt: usedAt,
     });
     await store.put(food);
     await enqueue(tx, `food:${food.id}`, 'upsert');
@@ -55,7 +57,10 @@ export class IdbSavedFoodRepository implements SavedFoodRepository {
     const tx = this.db.transaction(['savedFoods', 'entries']);
     const [foods, entries] = await Promise.all([
       tx.objectStore('savedFoods').getAll(),
-      tx.objectStore('entries').index('dayKey').getAll(IDBKeyRange.bound(quickPickWindowStart(today), today)),
+      tx
+        .objectStore('entries')
+        .index('dayKey')
+        .getAll(IDBKeyRange.bound(quickPickWindowStart(today), today)),
     ]);
     return rankQuickPicks(foods, entries, today).slice(0, limit);
   }

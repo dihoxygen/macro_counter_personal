@@ -17,7 +17,7 @@ public static class Sql
         await using var connection = await PostgresFixture.Open(connectionString);
         await using var command = Command(connection, sql, parameters);
         var value = await command.ExecuteScalarAsync();
-        return (T)value!;
+        return value is DBNull ? default! : (T)value!;
     }
 
     /// <summary>Runs the SQL and returns the PostgreSQL error code it failed with.</summary>

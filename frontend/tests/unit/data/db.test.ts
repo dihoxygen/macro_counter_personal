@@ -14,6 +14,7 @@ describe('openDb', () => {
   it('creates the stores and indexes', async () => {
     const db = await openDb(uniqueName());
     expect([...db.objectStoreNames].sort()).toEqual([
+      'calorieGoals',
       'entries',
       'entryVersions',
       'meta',
@@ -29,12 +30,15 @@ describe('openDb', () => {
     const goalIndex = tx.objectStore('proteinGoals').index('effectiveFrom');
     expect(goalIndex.unique).toBe(true);
     await tx.done;
+    const calories = db.transaction('calorieGoals').store;
+    expect(calories.keyPath).toBe('id');
+    expect(calories.index('effectiveFrom').unique).toBe(true);
     db.close();
   });
 
-  it('writes meta.schemaVersion = 2', async () => {
+  it('writes meta.schemaVersion = 4', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(2);
+    expect(await db.get('meta', 'schemaVersion')).toBe(4);
     db.close();
   });
 
@@ -45,7 +49,7 @@ describe('openDb', () => {
     first.close();
     const second = await openDb(name);
     expect(await second.get('meta', 'marker')).toBe(99);
-    expect(await second.get('meta', 'schemaVersion')).toBe(2);
+    expect(await second.get('meta', 'schemaVersion')).toBe(4);
     second.close();
   });
 });
@@ -113,6 +117,7 @@ describe('per-account databases (FR-016)', () => {
     const a = await openUserDb(alice);
     const b = await openUserDb(bob);
     expect([...b.objectStoreNames].sort()).toEqual([
+      'calorieGoals',
       'entries',
       'entryVersions',
       'meta',
@@ -121,16 +126,21 @@ describe('per-account databases (FR-016)', () => {
       'quarantine',
       'savedFoods',
     ]);
-    expect(await b.get('meta', 'schemaVersion')).toBe(2);
+    expect(await b.get('meta', 'schemaVersion')).toBe(4);
 
     await new IdbEntryRepository(a).create({
       dayKey: '2026-10-14',
       loggedAt: '2026-10-14T08:00:00.000Z',
       name: 'Banana',
-      quantity: { amount: 118, unit: 'g' },
-      macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
-      source: 'manual',
-      savedFoodId: null,
+      items: [
+        {
+          name: 'Banana',
+          quantity: { amount: 118, unit: 'g' },
+          macros: { kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 },
+          source: 'manual',
+          savedFoodId: null,
+        },
+      ],
       mealCategory: 'lunch',
     });
 

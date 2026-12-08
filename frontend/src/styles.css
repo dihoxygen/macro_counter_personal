@@ -243,9 +243,26 @@ label {
   gap: var(--gap);
 }
 
-button[aria-pressed='true'] {
+button[aria-pressed='true'],
+.composer-meal button[aria-checked='true'] {
   border-color: var(--accent);
   font-weight: 600;
+}
+
+/* Feature 009 §10: four meals on one row at 360 px, each at least 44 x 44 px. */
+.composer-meal {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.composer-meal button {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 textarea {
@@ -637,7 +654,8 @@ button.entry {
   gap: 4px;
 }
 
-[aria-pressed='true'] {
+[aria-pressed='true'],
+.composer-meal [aria-checked='true'] {
   font-weight: 700;
   border-color: currentcolor;
 }
@@ -687,4 +705,75 @@ button.entry {
   height: var(--touch);
   padding: 0;
   border-radius: 12px;
+}
+
+/* Feature 008: today's calories against the calorie goal, pinned above every screen (contracts/ui-calorie-goal.md). */
+.calorie-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Bleed over the .app padding so scrolled content never shows around it. */
+  margin: -12px -16px 12px;
+  padding: 10px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.calorie-bar-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.calorie-bar-amount {
+  font-size: 1.05rem;
+}
+
+.calorie-bar-status {
+  color: var(--muted);
+}
+
+.calorie-bar-track {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.calorie-bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.calorie-bar-pending {
+  height: 100%;
+  background: repeating-linear-gradient(135deg, var(--accent) 0 4px, transparent 4px 8px);
+  opacity: 0.45;
+}
+
+/* Over the goal: another colour and a stripe pattern, plus the words, so it never relies on colour alone (FR-009). */
+.calorie-bar.over .calorie-bar-fill {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--warn-border) 0 6px,
+    color-mix(in srgb, var(--warn-border) 60%, var(--bg)) 6px 12px
+  );
+}
+
+.calorie-bar.over .calorie-bar-status {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+/* On desktop the composer sticks too: keep it below the pinned bar. */
+@media (min-width: 960px) {
+  .app:has(> .calorie-bar) .today > .composer {
+    top: 76px;
+  }
 }

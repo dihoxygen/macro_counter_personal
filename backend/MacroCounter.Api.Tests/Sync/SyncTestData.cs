@@ -14,16 +14,45 @@ public static class SyncTestData
 
     public static string Iso(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
 
+    /// <summary>One food inside a meal (009 data-model.md "MealItem").</summary>
+    public static object Item(string name = "Banana", double amount = 120, double kcal = 107, Guid? savedFoodId = null,
+        string unit = "g", string source = "manual", double proteinG = 1.3) => new Dictionary<string, object?>
+        {
+            ["name"] = name,
+            ["quantity"] = new { amount, unit },
+            ["macros"] = new { kcal, proteinG, carbsG = 27.5, fatG = 0.4 },
+            ["source"] = source,
+            ["savedFoodId"] = savedFoodId,
+        };
+
+    /// <summary>A v2 entry: a meal. Without <paramref name="items"/> it holds one food built from the other arguments.</summary>
     public static object Entry(Guid id, DateTimeOffset updatedAt, double amount = 120, string name = "Banana",
         Guid? versionId = null, string dayKey = "2026-11-04", string? meal = "breakfast", Guid? savedFoodId = null,
-        double kcal = 107) => new Dictionary<string, object?>
+        double kcal = 107, IReadOnlyList<object>? items = null) => new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["versionId"] = versionId ?? Guid.NewGuid(),
+            ["createdAt"] = Iso(Start),
+            ["updatedAt"] = Iso(updatedAt),
+            ["schemaVersion"] = 2,
+            ["dayKey"] = dayKey,
+            ["loggedAt"] = Iso(Start),
+            ["name"] = name,
+            ["mealCategory"] = meal,
+            ["items"] = items ?? [Item(name, amount, kcal, savedFoodId)],
+        };
+
+    /// <summary>A v1 entry, as a tab still running the previous version pushes it (009 research R2).</summary>
+    public static object EntryV1(Guid id, DateTimeOffset updatedAt, double amount = 120, string name = "Banana",
+        Guid? versionId = null, string? meal = "breakfast", Guid? savedFoodId = null, double kcal = 107) =>
+        new Dictionary<string, object?>
         {
             ["id"] = id,
             ["versionId"] = versionId ?? Guid.NewGuid(),
             ["createdAt"] = Iso(Start),
             ["updatedAt"] = Iso(updatedAt),
             ["schemaVersion"] = 1,
-            ["dayKey"] = dayKey,
+            ["dayKey"] = "2026-11-04",
             ["loggedAt"] = Iso(Start),
             ["name"] = name,
             ["quantity"] = new { amount, unit = "g" },
@@ -32,6 +61,9 @@ public static class SyncTestData
             ["savedFoodId"] = savedFoodId,
             ["mealCategory"] = meal,
         };
+
+    /// <summary>The first food of a pulled entry or version record.</summary>
+    public static JsonElement FirstItem(this JsonElement record) => record.GetProperty("items")[0];
 
     public static object Food(Guid id, DateTimeOffset updatedAt, string name = "Greek yogurt", string unit = "g",
         DateTimeOffset? lastUsedAt = null, double kcal = 100) => new Dictionary<string, object?>
@@ -58,8 +90,20 @@ public static class SyncTestData
             ["grams"] = grams,
         };
 
+    public static object CalorieGoal(Guid id, DateTimeOffset updatedAt, double? kcal = 2000, string effectiveFrom = "2026-11-04") =>
+        new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["createdAt"] = Iso(Start),
+            ["updatedAt"] = Iso(updatedAt),
+            ["schemaVersion"] = 1,
+            ["effectiveFrom"] = effectiveFrom,
+            ["kcal"] = kcal,
+        };
+
     public static object Version(Guid id, Guid entryId, DateTimeOffset updatedAt, DateTimeOffset replacedAt,
-        string changeType = "edit", double amount = 120, string? meal = "breakfast", Guid? savedFoodId = null) =>
+        string changeType = "edit", double amount = 120, string? meal = "breakfast", Guid? savedFoodId = null,
+        IReadOnlyList<object>? items = null) =>
         new Dictionary<string, object?>
         {
             ["id"] = id,
@@ -68,15 +112,12 @@ public static class SyncTestData
             ["replacedAt"] = Iso(replacedAt),
             ["createdAt"] = Iso(Start),
             ["updatedAt"] = Iso(updatedAt),
-            ["schemaVersion"] = 1,
+            ["schemaVersion"] = 2,
             ["dayKey"] = "2026-11-04",
             ["loggedAt"] = Iso(Start),
             ["name"] = "Banana",
-            ["quantity"] = new { amount, unit = "g" },
-            ["macros"] = new { kcal = 107, proteinG = 1.3, carbsG = 27.5, fatG = 0.4 },
-            ["source"] = "manual",
-            ["savedFoodId"] = savedFoodId,
             ["mealCategory"] = meal,
+            ["items"] = items ?? [Item(amount: amount, savedFoodId: savedFoodId)],
         };
 
     public static object Upsert(string type, Guid id, object record) => new { type, op = "upsert", id, record };

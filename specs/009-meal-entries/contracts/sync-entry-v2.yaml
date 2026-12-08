@@ -1,0 +1,103 @@
+# Delta to specs/007-cross-device-sync/contracts/sync-api.yaml (OpenAPI 3.1).
+# Endpoints, requests, responses, errors and limits are unchanged. Only the `entry` and `version` record schemas
+# change: record schema v2 embeds the meal's foods (research R1, R2). Saved foods and goals keep schemaVersion 1.
+#
+# Push (POST /api/sync/push) accepts, per change:
+#   - entry / version with schemaVersion 2: LogEntryV2 / EntryVersionV2 below
+#   - entry / version with schemaVersion 1: the 007 LogEntry / EntryVersion, converted to a one-item meal (R2, R4)
+#   - any other schemaVersion: refused with `unknown_schema_version` (unchanged)
+# Pull (GET /api/sync/changes) returns entries and versions only as v2.
+# New reason code: none. Item-level failures report `invalid_record` with the change's index (unchanged).
+
+components:
+  schemas:
+    MealItem:
+      type: object
+      additionalProperties: false
+      required: [name, quantity, macros, source, savedFoodId]
+      properties:
+        name: { $ref: "#/components/schemas/Name" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        macros: { $ref: "#/components/schemas/Macros" }
+        source: { enum: [ai, ai-edited, manual] }
+        savedFoodId:
+          type: [string, "null"]
+          format: uuid
+          description: Rewritten from an alias to the canonical saved food on push, per item (007 R4).
+
+    MealItems:
+      type: array
+      minItems: 1
+      maxItems: 30
+      items: { $ref: "#/components/schemas/MealItem" }
+
+    MetaV2:
+      type: object
+      required: [id, createdAt, updatedAt, schemaVersion]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        schemaVersion: { const: 2 }
+
+    LogEntryV2:
+      description: >
+        One meal. Its total is the sum of its items and is never sent (R3). `quantity`, `macros`, `source` and
+        `savedFoodId` are not allowed at this level; they live on each item.
+      allOf:
+        - $ref: "#/components/schemas/MetaV2"
+        - type: object
+          additionalProperties: false
+          required: [versionId, dayKey, loggedAt, name, items, mealCategory]
+          properties:
+            id: true
+            createdAt: true
+            updatedAt: true
+            schemaVersion: true
+            versionId: { type: string, format: uuid }
+            dayKey: { type: string, format: date, description: Immutable after creation (007). }
+            loggedAt: { type: string, format: date-time }
+            name: { $ref: "#/components/schemas/Name" }
+            items: { $ref: "#/components/schemas/MealItems" }
+            mealCategory: { $ref: "#/components/schemas/MealCategory" }
+            restoredAt: { type: [string, "null"], format: date-time, description: Pull-only (007 R15). }
+
+    EntryVersionV2:
+      description: A replaced state of a meal, foods included. `id` is that state's versionId.
+      allOf:
+        - $ref: "#/components/schemas/MetaV2"
+        - type: object
+          additionalProperties: false
+          required: [entryId, changeType, replacedAt, dayKey, loggedAt, name, items, mealCategory]
+          properties:
+            id: true
+            createdAt: true
+            updatedAt: true
+            schemaVersion: true
+            entryId: { type: string, format: uuid }
+            changeType: { enum: [edit, delete, restore] }
+            replacedAt: { type: string, format: date-time }
+            dayKey: { type: string, format: date }
+            loggedAt: { type: string, format: date-time }
+            name: { $ref: "#/components/schemas/Name" }
+            items: { $ref: "#/components/schemas/MealItems" }
+            mealCategory: { $ref: "#/components/schemas/MealCategory" }
+            restoredAt: { type: [string, "null"], format: date-time }
+
+  examples:
+    LunchMeal:
+      summary: The spec's example meal (sample macros; total 540 kcal, 12 g protein)
+      value:
+        id: 6f1c2b8e-3a1d-4c5e-9b7a-1d2e3f4a5b6c
+        createdAt: "2026-12-07T12:31:04.120Z"
+        updatedAt: "2026-12-07T12:31:04.120Z"
+        schemaVersion: 2
+        versionId: 0b9d7c6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e
+        dayKey: "2026-12-07"
+        loggedAt: "2026-12-07T12:31:04.120Z"
+        name: Chips, dip, ham sandwich
+        mealCategory: lunch
+        items:
+          - { name: Chips, quantity: { amount: 28, unit: g }, macros: { kcal: 150, proteinG: 2, carbsG: 15, fatG: 9.5 }, source: ai, savedFoodId: null }
+          - { name: Dip, quantity: { amount: 30, unit: g }, macros: { kcal: 60, proteinG: 1, carbsG: 3, fatG: 5 }, source: ai, savedFoodId: null }
+          - { name: Ham sandwich, quantity: { amount: 1, unit: serving }, macros: { kcal: 330, proteinG: 9, carbsG: 40, fatG: 13 }, source: ai-edited, savedFoodId: null }

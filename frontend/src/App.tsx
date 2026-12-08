@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PinnedCalorieBar } from './features/calories/PinnedCalorieBar';
 import { AccountMenu } from './auth/AccountMenu';
 import { GoalSettings } from './features/goal/GoalSettings';
 import { DayView } from './features/history/DayView';
@@ -12,20 +13,23 @@ const titles: Record<Exclude<View, 'today'>, string> = {
   recent: 'Recent foods',
   history: 'Previous days',
   trends: 'Trends',
-  goal: 'Protein goal',
+  goal: 'Goals',
   account: 'Account',
 };
 
 // Plain state-based view switching; no router library (Principle V).
 export default function App() {
   const [view, setView] = useState<View>('today');
+  const [pendingKcal, setPendingKcal] = useState(0);
   const goToday = () => setView('today');
 
   return (
     <main className="app">
+      {/* Feature 008: above every screen, mounted once so it never flickers between views (research R5). */}
+      <PinnedCalorieBar pendingKcal={pendingKcal} />
       {/* Today stays mounted while another view shows, so an open estimate and drafts survive (FR-006). */}
       <div hidden={view !== 'today'}>
-        <TodayScreen active={view === 'today'} onNavigate={setView} />
+        <TodayScreen active={view === 'today'} onNavigate={setView} onPendingKcalChange={setPendingKcal} />
       </div>
       {view !== 'today' && (
         <section>

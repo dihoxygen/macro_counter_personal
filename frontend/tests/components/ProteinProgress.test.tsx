@@ -13,10 +13,15 @@ const protein = (dayKey: string, proteinG: number): NewEntry => ({
   dayKey,
   loggedAt: `${dayKey}T12:00:00.000Z`,
   name: `Protein ${proteinG}`,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: `Protein ${proteinG}`,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -35,7 +40,9 @@ describe('ProteinProgress', () => {
   });
 
   it('with no goal, shows the pending protein next to the Set a protein goal prompt', async () => {
-    await renderWithServices(<ProteinProgress loggedG={96} goalG={null} pendingG={54} onSetGoal={vi.fn()} />);
+    await renderWithServices(
+      <ProteinProgress loggedG={96} goalG={null} pendingG={54} onSetGoal={vi.fn()} />,
+    );
     expect(screen.getByRole('button', { name: /set a protein goal/i })).toBeInTheDocument();
     expect(screen.getByText('+54 g pending')).toBeInTheDocument();
   });
@@ -97,7 +104,10 @@ describe('ProteinProgress', () => {
   it('Today offers to set a goal when none is set', async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
-    await renderWithServices(<TodayScreen onNavigate={onNavigate} />, await createTestServices({ now: () => now }));
+    await renderWithServices(
+      <TodayScreen onNavigate={onNavigate} />,
+      await createTestServices({ now: () => now }),
+    );
     await user.click(await screen.findByRole('button', { name: /set a protein goal/i }));
     expect(onNavigate).toHaveBeenCalledWith('goal');
   });

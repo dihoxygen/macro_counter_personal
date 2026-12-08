@@ -1,9 +1,14 @@
+import { daysBefore } from '../domain/days';
+import { mealSignature } from '../domain/mealEntry';
 import type { DayKey } from '../domain/types';
-import { RECORD_SCHEMA_VERSION, syncTransaction, type Db, type SyncTransaction } from './db';
+import { ENTRY_SCHEMA_VERSION, syncTransaction, type Db, type SyncTransaction } from './db';
 import { newId } from './ids';
 import { enqueue } from './outbox';
 import { EntryVersionSchema, LogEntrySchema, type ChangeType, type LogEntry } from './records';
 import type { EntryPatch, EntryRepository, NewEntry } from './repositories';
+
+/** How far back recent meals look, so the walk stays bounded on a device with years of history (research R6). */
+const RECENT_MEAL_DAYS = 365;
 
 export class IdbEntryRepository implements EntryRepository {
   private readonly db: Db;
@@ -23,7 +28,7 @@ export class IdbEntryRepository implements EntryRepository {
       versionId: newId(),
       createdAt: now,
       updatedAt: now,
-      schemaVersion: RECORD_SCHEMA_VERSION,
+      schemaVersion: ENTRY_SCHEMA_VERSION,
     });
     const tx = syncTransaction(this.db);
     await tx.objectStore('entries').add(entry);
@@ -50,20 +55,49 @@ export class IdbEntryRepository implements EntryRepository {
     return this.db.getAllFromIndex('entries', 'dayKey', IDBKeyRange.bound(from, to));
   }
 
+  async listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]> {
+    const meals: LogEntry[] = [];
+    const seen = new Set<string>();
+    const take = (day: LogEntry[]) => {
+      day.sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
+      for (const entry of day) {
+        if (meals.length === limit) return;
+        if (entry.items.length < 2) continue;
+        const signature = mealSignature(entry);
+        if (seen.has(signature)) continue;
+        seen.add(signature);
+        meals.push(entry);
+      }
+    };
+    // Newest day first, a day at a time, so the walk stops as soon as the list is full.
+    const range = IDBKeyRange.lowerBound(daysBefore(today, RECENT_MEAL_DAYS));
+    const index = this.db.transaction('entries').store.index('dayKey');
+    let cursor = await index.openCursor(range, 'prev');
+    let day: LogEntry[] = [];
+    while (cursor && meals.length < limit) {
+      if (day.length > 0 && day[0]!.dayKey !== cursor.value.dayKey) {
+        take(day);
+        day = [];
+      }
+      day.push(cursor.value);
+      cursor = await cursor.continue();
+    }
+    take(day);
+    return meals;
+  }
+
   async update(id: string, patch: EntryPatch): Promise<LogEntry> {
     const tx = syncTransaction(this.db);
     const existing = await tx.objectStore('entries').get(id);
     if (!existing) throw new Error(`entry ${id} not found`);
-    const { name, quantity, macros, source, mealCategory } = patch;
+    const { name, items, mealCategory } = patch;
     const changed = {
       ...existing,
       ...(name !== undefined && { name }),
-      ...(quantity !== undefined && { quantity }),
-      ...(macros !== undefined && { macros }),
-      ...(source !== undefined && { source }),
+      ...(items !== undefined && { items }),
       ...(mealCategory !== undefined && { mealCategory }),
     };
-    // History holds real changes only (research R14).
+    // History holds real changes only (research R14). The comparison is deep, so one food's amount is a change.
     if (JSON.stringify(changed) === JSON.stringify(existing)) {
       await tx.done;
       return existing;
@@ -102,7 +136,13 @@ export async function keepAsVersion(
   replacedAt: string,
 ): Promise<void> {
   const { versionId, id, ...fields } = entry;
-  const version = EntryVersionSchema.parse({ ...fields, id: versionId, entryId: id, changeType, replacedAt });
+  const version = EntryVersionSchema.parse({
+    ...fields,
+    id: versionId,
+    entryId: id,
+    changeType,
+    replacedAt,
+  });
   await tx.objectStore('entryVersions').put(version);
   await enqueue(tx, `version:${versionId}`, 'insert');
 }

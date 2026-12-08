@@ -15,6 +15,7 @@ import { parseNonNegative } from '../shared/numberField';
 import { FieldError, LargeValuesConfirm, NumberInput } from '../shared/FormBits';
 import { MealCategoryField } from '../shared/MealCategoryField';
 import { EntryHistory } from './EntryHistory';
+import { MealEditor } from './MealEditor';
 
 type MacroField = keyof typeof entryFieldLabels;
 
@@ -25,17 +26,31 @@ interface Props {
 }
 
 /** Edit or delete a logged entry (FR-010). Its dayKey never changes. */
-export function EntryEditor({ entry, onClose, onChanged }: Props) {
+export function EntryEditor(props: Props) {
+  // Feature 009: a meal of several foods has its own editor. A one-food entry edits exactly as it always did,
+  // until a food is added to it (FR-008).
+  const [addingFood, setAddingFood] = useState(false);
+  if (props.entry.items.length > 1 || addingFood)
+    return <MealEditor {...props} startAdding={addingFood} />;
+  return <FoodEditor {...props} onAddFood={() => setAddingFood(true)} />;
+}
+
+function FoodEditor({ entry, onClose, onChanged, onAddFood }: Props & { onAddFood: () => void }) {
   const services = useServices();
+  const food = entry.items[0]!;
   const [name, setName] = useState(entry.name);
   const [values, setValues] = useState<Record<EntryNumberField, string>>(() =>
-    draftFrom(entry.quantity.amount, entry.macros),
+    draftFrom(food.quantity.amount, food.macros),
   );
   // Full-precision macros scaled from the original entry; used as long as the user has not typed macros.
-  const [scaled, setScaled] = useState<Macros>(entry.macros);
+  const [scaled, setScaled] = useState<Macros>(food.macros);
   const [macrosTouched, setMacrosTouched] = useState(false);
   const [errors, setErrors] = useState<EntryFormErrors>({});
-  const [pending, setPending] = useState<{ name: string; quantity: Quantity; macros: Macros } | null>(null);
+  const [pending, setPending] = useState<{
+    name: string;
+    quantity: Quantity;
+    macros: Macros;
+  } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [meal, setMeal] = useState(entry.mealCategory);
   const [showingHistory, setShowingHistory] = useState(false);
@@ -43,8 +58,8 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
   const changeAmount = (raw: string) => {
     setValues((v) => ({ ...v, amount: raw }));
     const amount = parseNonNegative(raw);
-    if (macrosTouched || amount === null || entry.quantity.amount === 0) return;
-    const next = scaleMacros(entry.macros, entry.quantity, { amount, unit: entry.quantity.unit });
+    if (macrosTouched || amount === null || food.quantity.amount === 0) return;
+    const next = scaleMacros(food.macros, food.quantity, { amount, unit: food.quantity.unit });
     setScaled(next);
     setValues((v) => ({ ...v, ...draftFrom(amount, next), amount: raw }));
   };
@@ -57,9 +72,15 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
   const save = async (update: { name: string; quantity: Quantity; macros: Macros }) => {
     await services.entries.update(entry.id, {
       name: update.name,
-      quantity: update.quantity,
-      macros: update.macros,
-      source: macrosTouched && entry.source === 'ai' ? 'ai-edited' : entry.source,
+      items: [
+        {
+          ...food,
+          name: update.name,
+          quantity: update.quantity,
+          macros: update.macros,
+          source: macrosTouched && food.source === 'ai' ? 'ai-edited' : food.source,
+        },
+      ],
       ...(meal !== null && { mealCategory: meal }),
     });
     onChanged();
@@ -67,7 +88,7 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const parsed = parseEntryForm(name, entry.quantity.unit, values);
+    const parsed = parseEntryForm(name, food.quantity.unit, values);
     if (!parsed.ok) {
       setErrors(parsed.errors);
       return;
@@ -87,7 +108,9 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
   };
 
   if (showingHistory) {
-    return <EntryHistory entry={entry} onClose={() => setShowingHistory(false)} onRestored={onChanged} />;
+    return (
+      <EntryHistory entry={entry} onClose={() => setShowingHistory(false)} onRestored={onChanged} />
+    );
   }
 
   return (
@@ -100,12 +123,20 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
       <MealCategoryField value={meal} onChange={setMeal} />
       <div className="field-grid">
         <div>
-          <NumberInput label={`Amount (${entry.quantity.unit})`} value={values.amount} onChange={changeAmount} />
+          <NumberInput
+            label={`Amount (${food.quantity.unit})`}
+            value={values.amount}
+            onChange={changeAmount}
+          />
           <FieldError message={errors.amount} />
         </div>
         {(Object.keys(entryFieldLabels) as MacroField[]).map((key) => (
           <div key={key}>
-            <NumberInput label={entryFieldLabels[key]} value={values[key]} onChange={changeMacro(key)} />
+            <NumberInput
+              label={entryFieldLabels[key]}
+              value={values[key]}
+              onChange={changeMacro(key)}
+            />
             <FieldError message={errors[key]} />
           </div>
         ))}
@@ -135,6 +166,9 @@ export function EntryEditor({ entry, onClose, onChanged }: Props) {
           </button>
           <button type="button" onClick={() => setConfirmingDelete(true)}>
             Delete
+          </button>
+          <button type="button" onClick={onAddFood} data-testid="meal-add-food">
+            Add food
           </button>
           <button type="button" onClick={() => setShowingHistory(true)}>
             History

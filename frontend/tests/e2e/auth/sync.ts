@@ -1,5 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Browser, type BrowserContext, type Download, type Page, type TestInfo } from '@playwright/test';
+import {
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Download,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { adminSql, invite, uniqueUsername } from './db';
 import { completeSetup, nextCode, PASSWORD, signIn } from './flows';
 
@@ -29,8 +36,6 @@ const appOptions = (testInfo: TestInfo) => ({
 /** A browser profile of its own, like another device. */
 export async function newDevice(browser: Browser, testInfo: TestInfo): Promise<Device> {
   const context = await browser.newContext(appOptions(testInfo));
-  // As in test.ts: this context did not come from the fixture.
-  await context.addInitScript(() => sessionStorage.setItem('macro.introPlayed', '1'));
   const page = await context.newPage();
   return { context, page };
 }
@@ -50,12 +55,21 @@ export async function newAccount(browser: Browser, testInfo: TestInfo, prefix: s
 
 export async function signInOn(device: Device, account: Account) {
   await device.page.goto('/');
-  await signIn(device.page, account.username, PASSWORD, nextCode(account.setupKey, account.nextStep()));
+  await signIn(
+    device.page,
+    account.username,
+    PASSWORD,
+    nextCode(account.setupKey, account.nextStep()),
+  );
   await expect(device.page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
 }
 
 /** A second device, signed in to the same account, on Today. */
-export async function anotherDevice(browser: Browser, testInfo: TestInfo, account: Account): Promise<Device> {
+export async function anotherDevice(
+  browser: Browser,
+  testInfo: TestInfo,
+  account: Account,
+): Promise<Device> {
   const device = await newDevice(browser, testInfo);
   await signInOn(device, account);
   return device;
@@ -70,7 +84,9 @@ export async function openEntry(page: Page, name: string | RegExp) {
 }
 
 export async function waitForSynced(page: Page) {
-  await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expect(page.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({
+    timeout: SYNC_TIMEOUT,
+  });
 }
 
 export async function changeAmount(page: Page, name: string | RegExp, grams: string) {
@@ -84,6 +100,29 @@ export async function deleteEntry(page: Page, name: string | RegExp) {
   await page.getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: /yes, delete/i }).click();
 }
+
+/** Logs several foods by hand as one meal (feature 009, contracts §2), each 100 g at 100 kcal. */
+export async function logMealManually(page: Page, foods: string[]) {
+  const box = page.getByRole('region', { name: 'Log food' });
+  await box.getByRole('button', { name: 'Manual' }).click();
+  for (const [index, name] of foods.entries()) {
+    await box.getByLabel('Food name').fill(name);
+    await box.getByLabel('Amount').fill('100');
+    await box.getByLabel('Calories (kcal)').fill('100');
+    await box.getByLabel('Protein (g)').fill('5');
+    await box.getByLabel('Carbs (g)').fill('10');
+    await box.getByLabel('Fat (g)').fill('2');
+    const last = index === foods.length - 1;
+    await box
+      .getByRole('button', last ? { name: /^save$/i } : { name: 'Add another food' })
+      .click();
+  }
+  await expect(entryList(page)).toContainText(foods.join(', '));
+}
+
+/** The recent meals row on Today (feature 009, contracts §5). */
+export const recentMeals = (page: Page) =>
+  page.getByRole('region', { name: 'Log food' }).getByRole('group', { name: 'Recent meals' });
 
 export async function readDownload(download: Download) {
   return JSON.parse(await readFile(await download.path(), 'utf8')) as {
@@ -108,8 +147,15 @@ export async function seedV1Device(
         open.onupgradeneeded = () => {
           const db = open.result;
           db.createObjectStore('entries', { keyPath: 'id' }).createIndex('dayKey', 'dayKey');
-          db.createObjectStore('savedFoods', { keyPath: 'id' }).createIndex('lastUsedAt', 'lastUsedAt');
-          db.createObjectStore('proteinGoals', { keyPath: 'id' }).createIndex('effectiveFrom', 'effectiveFrom', { unique: true });
+          db.createObjectStore('savedFoods', { keyPath: 'id' }).createIndex(
+            'lastUsedAt',
+            'lastUsedAt',
+          );
+          db.createObjectStore('proteinGoals', { keyPath: 'id' }).createIndex(
+            'effectiveFrom',
+            'effectiveFrom',
+            { unique: true },
+          );
           db.createObjectStore('meta');
         };
         open.onsuccess = () => {
@@ -122,10 +168,28 @@ export async function seedV1Device(
           const macros = { kcal: 150, proteinG: 8, carbsG: 20, fatG: 3 };
           const quantity = { amount: 100, unit: 'g' };
           for (const { id, name } of seed.entries) {
-            tx.objectStore('entries').put({ ...meta, id, dayKey, loggedAt: now, name, quantity, macros, source: 'manual', savedFoodId: null });
+            tx.objectStore('entries').put({
+              ...meta,
+              id,
+              dayKey,
+              loggedAt: now,
+              name,
+              quantity,
+              macros,
+              source: 'manual',
+              savedFoodId: null,
+            });
           }
           for (const { id, name } of seed.foods) {
-            tx.objectStore('savedFoods').put({ ...meta, id, name, referenceQuantity: quantity, macros, source: 'manual', lastUsedAt: now });
+            tx.objectStore('savedFoods').put({
+              ...meta,
+              id,
+              name,
+              referenceQuantity: quantity,
+              macros,
+              source: 'manual',
+              lastUsedAt: now,
+            });
           }
           tx.objectStore('meta').put(1, 'schemaVersion');
           tx.oncomplete = () => {

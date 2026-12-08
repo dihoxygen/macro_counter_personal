@@ -249,6 +249,78 @@ namespace MacroCounter.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalAlias", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("AliasId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("alias_id");
+
+                    b.Property<Guid>("CanonicalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("canonical_id");
+
+                    b.HasKey("UserId", "AliasId");
+
+                    b.ToTable("calorie_goal_aliases", "macro_data");
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalRow", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_at");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<double?>("Kcal")
+                        .HasColumnType("double precision")
+                        .HasColumnName("kcal");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("UserId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_calorie_goals_natural_key");
+
+                    b.HasIndex("UserId", "Revision")
+                        .HasDatabaseName("ix_calorie_goals_user_id_revision");
+
+                    b.ToTable("calorie_goals", "macro_data", t =>
+                        {
+                            t.HasCheckConstraint("ck_calorie_goals_kcal", "kcal is null or (kcal > 0 and kcal <= 20000)");
+                        });
+                });
+
             modelBuilder.Entity("MacroCounter.Api.Data.EntryVersionRow", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -259,7 +331,7 @@ namespace MacroCounter.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<double>("CarbsG")
+                    b.Property<double?>("CarbsG")
                         .HasColumnType("double precision")
                         .HasColumnName("carbs_g");
 
@@ -284,11 +356,16 @@ namespace MacroCounter.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("entry_id");
 
-                    b.Property<double>("FatG")
+                    b.Property<double?>("FatG")
                         .HasColumnType("double precision")
                         .HasColumnName("fat_g");
 
-                    b.Property<double>("Kcal")
+                    b.Property<string>("Items")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("items");
+
+                    b.Property<double?>("Kcal")
                         .HasColumnType("double precision")
                         .HasColumnName("kcal");
 
@@ -305,16 +382,15 @@ namespace MacroCounter.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
-                    b.Property<double>("ProteinG")
+                    b.Property<double?>("ProteinG")
                         .HasColumnType("double precision")
                         .HasColumnName("protein_g");
 
-                    b.Property<double>("QuantityAmount")
+                    b.Property<double?>("QuantityAmount")
                         .HasColumnType("double precision")
                         .HasColumnName("quantity_amount");
 
                     b.Property<string>("QuantityUnit")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("quantity_unit");
 
@@ -339,7 +415,6 @@ namespace MacroCounter.Api.Data.Migrations
                         .HasColumnName("schema_version");
 
                     b.Property<string>("Source")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("source");
 
@@ -360,17 +435,19 @@ namespace MacroCounter.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_entry_versions_change_type", "change_type in ('edit', 'delete', 'restore')");
 
-                            t.HasCheckConstraint("ck_entry_versions_kcal", "kcal between 0 and 100000");
+                            t.HasCheckConstraint("ck_entry_versions_items", "items is null or case when jsonb_typeof(items) = 'array' then jsonb_array_length(items) between 1 and 30 else false end");
 
-                            t.HasCheckConstraint("ck_entry_versions_macros", "protein_g between 0 and 10000 and carbs_g between 0 and 10000 and fat_g between 0 and 10000");
+                            t.HasCheckConstraint("ck_entry_versions_kcal", "kcal is null or kcal between 0 and 100000");
+
+                            t.HasCheckConstraint("ck_entry_versions_macros", "protein_g is null or carbs_g is null or fat_g is null or (protein_g between 0 and 10000 and carbs_g between 0 and 10000 and fat_g between 0 and 10000)");
 
                             t.HasCheckConstraint("ck_entry_versions_name", "char_length(name) <= 120 and btrim(name, E' \\t\\n\\r') <> ''");
 
-                            t.HasCheckConstraint("ck_entry_versions_quantity", "quantity_amount between 0 and 100000");
+                            t.HasCheckConstraint("ck_entry_versions_quantity", "quantity_amount is null or quantity_amount between 0 and 100000");
 
-                            t.HasCheckConstraint("ck_entry_versions_source", "source in ('ai', 'ai-edited', 'manual')");
+                            t.HasCheckConstraint("ck_entry_versions_source", "source is null or source in ('ai', 'ai-edited', 'manual')");
 
-                            t.HasCheckConstraint("ck_entry_versions_unit", "quantity_unit in ('g', 'ml', 'serving')");
+                            t.HasCheckConstraint("ck_entry_versions_unit", "quantity_unit is null or quantity_unit in ('g', 'ml', 'serving')");
                         });
                 });
 
@@ -407,6 +484,10 @@ namespace MacroCounter.Api.Data.Migrations
                     b.Property<double?>("FatG")
                         .HasColumnType("double precision")
                         .HasColumnName("fat_g");
+
+                    b.Property<string>("Items")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("items");
 
                     b.Property<double?>("Kcal")
                         .HasColumnType("double precision")
@@ -472,9 +553,11 @@ namespace MacroCounter.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_log_entries_category", "meal_category is null or meal_category in ('breakfast', 'lunch', 'dinner', 'snacks')");
 
+                            t.HasCheckConstraint("ck_log_entries_items", "items is null or case when jsonb_typeof(items) = 'array' then jsonb_array_length(items) between 1 and 30 else false end");
+
                             t.HasCheckConstraint("ck_log_entries_kcal", "kcal is null or kcal between 0 and 100000");
 
-                            t.HasCheckConstraint("ck_log_entries_live", "deleted_at is not null or (day_key is not null and logged_at is not null and name is not null and quantity_amount is not null and quantity_unit is not null and kcal is not null and protein_g is not null and carbs_g is not null and fat_g is not null and source is not null and version_id is not null)");
+                            t.HasCheckConstraint("ck_log_entries_live", "deleted_at is not null or (day_key is not null and logged_at is not null and name is not null and items is not null and version_id is not null)");
 
                             t.HasCheckConstraint("ck_log_entries_macros", "protein_g is null or carbs_g is null or fat_g is null or (protein_g between 0 and 10000 and carbs_g between 0 and 10000 and fat_g between 0 and 10000)");
 
@@ -484,7 +567,7 @@ namespace MacroCounter.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_log_entries_source", "source is null or source in ('ai', 'ai-edited', 'manual')");
 
-                            t.HasCheckConstraint("ck_log_entries_tombstone", "deleted_at is null or (day_key is null and logged_at is null and name is null and quantity_amount is null and quantity_unit is null and kcal is null and protein_g is null and carbs_g is null and fat_g is null and source is null and saved_food_id is null and meal_category is null and version_id is null)");
+                            t.HasCheckConstraint("ck_log_entries_tombstone", "deleted_at is null or (day_key is null and logged_at is null and name is null and quantity_amount is null and quantity_unit is null and kcal is null and protein_g is null and carbs_g is null and fat_g is null and source is null and saved_food_id is null and meal_category is null and version_id is null and items is null)");
 
                             t.HasCheckConstraint("ck_log_entries_unit", "quantity_unit is null or quantity_unit in ('g', 'ml', 'serving')");
                         });
@@ -900,6 +983,24 @@ namespace MacroCounter.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalAlias", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.CalorieGoalRow", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MacroCounter.Api.Data.EntryVersionRow", b =>

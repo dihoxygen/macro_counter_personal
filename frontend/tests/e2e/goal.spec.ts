@@ -8,12 +8,13 @@ test.describe('Daily protein goal (User Story 5)', () => {
 
     // Set 180 g first, then change it to 150 g from the main screen (FR-018).
     await page.getByRole('button', { name: /set a protein goal/i }).click();
-    await page.getByLabel(/daily protein goal/i).fill('180');
-    await page.getByRole('button', { name: /save/i }).click();
+    const form = page.getByRole('form', { name: /protein goal/i });
+    await form.getByLabel(/daily protein goal/i).fill('180');
+    await form.getByRole('button', { name: /save/i }).click();
     await page.getByRole('button', { name: /change goal/i }).click();
-    await expect(page.getByLabel(/daily protein goal/i)).toHaveValue('180');
-    await page.getByLabel(/daily protein goal/i).fill('150');
-    await page.getByRole('button', { name: /save/i }).click();
+    await expect(form.getByLabel(/daily protein goal/i)).toHaveValue('180');
+    await form.getByLabel(/daily protein goal/i).fill('150');
+    await form.getByRole('button', { name: /save/i }).click();
 
     await logManually(page, { name: 'Chicken and rice', amount: '400', kcal: '680', protein: '90', carbs: '70', fat: '8' });
 
@@ -37,8 +38,9 @@ test.describe('Daily protein goal (User Story 5)', () => {
     await mockApi(page);
     await page.goto('/');
     await page.getByRole('button', { name: 'Goal settings' }).click();
-    await page.getByLabel(/daily protein goal/i).fill('140');
-    await page.getByRole('button', { name: /save/i }).click();
+    const form = page.getByRole('form', { name: /protein goal/i });
+    await form.getByLabel(/daily protein goal/i).fill('140');
+    await form.getByRole('button', { name: /save/i }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     await expect(page.getByRole('region', { name: /protein goal/i })).toContainText('0 / 140 g');

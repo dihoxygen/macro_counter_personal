@@ -33,6 +33,7 @@ public class SyncValidatorTests
         var vector = Vectors["cases"]!.AsArray().Single(v => v!["name"]!.GetValue<string>() == name)!;
         var type = vector["type"]!.GetValue<string>();
         var record = Vectors["base"]![type]!.AsObject().DeepClone().AsObject();
+        foreach (var key in vector["remove"]?.AsArray() ?? []) record.Remove(key!.GetValue<string>());
         foreach (var (key, value) in vector["patch"]!.AsObject()) record[key] = value?.DeepClone();
 
         var result = Validate(ChangeFor(type, record));
@@ -66,6 +67,9 @@ public class SyncValidatorTests
     [Theory]
     [InlineData("food", "delete")]
     [InlineData("goal", "delete")]
+    [InlineData("calorieGoal", "delete")]
+    [InlineData("calorieGoal", "restore")]
+    [InlineData("calorieGoal", "insert")]
     [InlineData("version", "delete")]
     [InlineData("food", "restore")]
     [InlineData("version", "restore")]
@@ -79,6 +83,16 @@ public class SyncValidatorTests
             op == "delete" ? null : JsonSerializer.SerializeToElement(new { }), op == "delete" ? DateTimeOffset.UnixEpoch : null);
 
         Assert.Equal("invalid_record", Assert.Single(Validate(change).Invalid).Reason);
+    }
+
+    [Fact]
+    public void A_calorie_goal_upsert_is_accepted_and_its_id_must_match()
+    {
+        var record = Vectors["base"]!["calorieGoal"]!.AsObject();
+        var change = ChangeFor("calorieGoal", record);
+
+        Assert.Empty(Validate(change).Invalid);
+        Assert.Equal("invalid_record", Assert.Single(Validate(change with { Id = Guid.NewGuid() }).Invalid).Reason);
     }
 
     [Fact]
@@ -113,11 +127,47 @@ public class SyncValidatorTests
     {
         var bad = Vectors["base"]!["entry"]!.AsObject().DeepClone().AsObject();
         bad["name"] = "";
-        bad["source"] = "SECRET-VALUE";
+        bad["items"]![0]!["source"] = "SECRET-VALUE";
 
         var result = Validate(ValidEntry(), ChangeFor("entry", bad), ValidEntry(), ChangeFor("entry", bad));
 
         Assert.Equal([1, 3], result.Invalid.Select(i => i.Index));
         Assert.DoesNotContain("SECRET-VALUE", JsonSerializer.Serialize(result.Invalid, StrictJson.Options));
+    }
+
+    private static readonly JsonNode Conversions = JsonNode.Parse(File.ReadAllText(Path.Combine(
+        EndpointInventoryTests.RepoRoot(), "backend", "MacroCounter.Api.Tests", "Sync", "vectors", "meal-conversion.json")))!;
+
+    public static TheoryData<string> ConversionPairs()
+    {
+        var names = new TheoryData<string>();
+        foreach (var pair in Conversions["pairs"]!.AsArray()) names.Add(pair!["name"]!.GetValue<string>());
+        return names;
+    }
+
+    /// <summary>009 research R2: a stale tab still pushes v1, and the server keeps it as the one-item meal the device would make.</summary>
+    [Theory]
+    [MemberData(nameof(ConversionPairs))]
+    public void A_v1_record_is_converted_to_the_v2_meal(string name)
+    {
+        var pair = Conversions["pairs"]!.AsArray().Single(p => p!["name"]!.GetValue<string>() == name)!;
+        var type = pair["type"]!.GetValue<string>();
+
+        var result = Validate(ChangeFor(type, pair["v1"]!.AsObject()));
+
+        Assert.Empty(result.Invalid);
+        var converted = JsonNode.Parse(JsonSerializer.Serialize(Assert.Single(result.Changes).Record, SyncJson.Options))!;
+        Assert.True(JsonNode.DeepEquals(pair["v2"], converted), $"expected {pair["v2"]!.ToJsonString()}\n     got {converted.ToJsonString()}");
+    }
+
+    [Fact]
+    public void One_bad_meal_rejects_the_request_by_its_index()
+    {
+        var bad = Vectors["base"]!["entry"]!.AsObject().DeepClone().AsObject();
+        bad["items"] = new JsonArray();
+
+        var result = Validate(ValidEntry(), ChangeFor("entry", bad));
+
+        Assert.Equal(1, Assert.Single(result.Invalid).Index);
     }
 }

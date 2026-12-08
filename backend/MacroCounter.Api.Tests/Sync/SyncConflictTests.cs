@@ -29,7 +29,7 @@ public class SyncConflictTests(PostgresFixture db) : IAsyncLifetime
     private void Advance(int minutes = 1) => _factory.Clock.Advance(TimeSpan.FromMinutes(minutes));
 
     private Task<double> Amount() => Sql.Scalar<double>(db.AdminConnectionString,
-        "select quantity_amount from macro_data.log_entries where user_id = @u and id = @i", ("u", _user.Id), ("i", _id));
+        "select (items->0->'quantity'->>'amount')::float8 from macro_data.log_entries where user_id = @u and id = @i", ("u", _user.Id), ("i", _id));
 
     private Task<bool> IsDeleted() => Sql.Scalar<bool>(db.AdminConnectionString,
         "select deleted_at is not null from macro_data.log_entries where user_id = @u and id = @i", ("u", _user.Id), ("i", _id));
@@ -266,7 +266,7 @@ public class SyncConflictTests(PostgresFixture db) : IAsyncLifetime
 
         var change = (await _client.PullAllAsync(cursor)).Find("entry", _id);
         Assert.NotNull(change);
-        Assert.Equal(100, change.Value.GetProperty("record").GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(100, change.Value.GetProperty("record").FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
     }
 
     [Fact]
@@ -282,6 +282,21 @@ public class SyncConflictTests(PostgresFixture db) : IAsyncLifetime
         var changes = await _client.PullAllAsync(cursor);
         Assert.NotNull(changes.Find("food", food));
         Assert.NotNull(changes.Find("goal", goal));
+    }
+
+    [Fact]
+    public async Task An_older_calorie_goal_change_is_superseded_and_the_stored_one_comes_back()
+    {
+        var goal = Guid.NewGuid();
+        await _client.PushAsync(Now, Upsert("calorieGoal", goal, CalorieGoal(goal, Now, 2000)));
+        Advance();
+        var cursor = await Cursor();
+
+        var push = await _client.PushAsync(Now, Upsert("calorieGoal", goal, CalorieGoal(goal, Now.AddHours(-1), 1500)));
+
+        Assert.Equal(["superseded"], push.Statuses());
+        var back = (await _client.PullAllAsync(cursor)).Find("calorieGoal", goal);
+        Assert.Equal(2000, back!.Value.GetProperty("record").GetProperty("kcal").GetDouble());
     }
 
     // ---- Long offline (constitution III) ----
@@ -311,7 +326,7 @@ public class SyncConflictTests(PostgresFixture db) : IAsyncLifetime
         Assert.Equal(["superseded", "superseded", "applied"], result.Statuses());
         var changes = await _client.PullAllAsync();
         JsonElement record = changes.Find("entry", kept)!.Value.GetProperty("record");
-        Assert.Equal(300, record.GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(300, record.FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
         Assert.True(changes.Find("entry", removed)!.Value.GetProperty("deleted").GetBoolean());
         Assert.NotNull(changes.Find("entry", added));
     }

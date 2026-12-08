@@ -1,16 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../test';
 import { adminSql, invite, uniqueUsername } from './db';
-import { completeSetup, logManually, nextCode, PASSWORD, signIn, signOut } from './flows';
+import {
+  completeSetup,
+  logManually,
+  nextCode,
+  PASSWORD,
+  setCalorieGoal,
+  signIn,
+  signOut,
+} from './flows';
 import {
   anotherDevice,
   changeAmount,
   deleteEntry,
   entryList,
+  logMealManually,
   newAccount,
   newDevice,
   openEntry,
   readDownload,
+  recentMeals,
   seedV1Device,
   signInOn,
   SYNC_TIMEOUT,
@@ -24,7 +34,9 @@ import {
 test.describe.configure({ timeout: 90_000 });
 
 test.describe('the same log on every device (US1)', () => {
-  test('a change on one device reaches the other, and a new device gets everything', async ({ browser }, testInfo) => {
+  test('a change on one device reaches the other, and a new device gets everything', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'one');
     const b = await anotherDevice(browser, testInfo, account);
 
@@ -47,7 +59,27 @@ test.describe('the same log on every device (US1)', () => {
     await expect(entryList(c.page)).toContainText('Oats', { timeout: SYNC_TIMEOUT });
   });
 
-  test('a hand-verified day adds up the same on both devices (SC-006)', async ({ browser }, testInfo) => {
+  test('a calorie goal set on one device shows on the other (feature 008, SC-004)', async ({
+    browser,
+  }, testInfo) => {
+    const { account, first: a } = await newAccount(browser, testInfo, 'kcal');
+    const b = await anotherDevice(browser, testInfo, account);
+
+    await setCalorieGoal(a.page, 2200);
+    await expect(b.page.getByRole('region', { name: /calorie goal/i })).toContainText(
+      '2,200 kcal',
+      { timeout: SYNC_TIMEOUT },
+    );
+
+    await b.page.getByRole('button', { name: 'Goal settings' }).click();
+    await expect(
+      b.page.getByRole('form', { name: /calorie goal/i }).getByLabel(/daily calorie goal/i),
+    ).toHaveValue('2200');
+  });
+
+  test('a hand-verified day adds up the same on both devices (SC-006)', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'tot');
     const b = await anotherDevice(browser, testInfo, account);
 
@@ -62,7 +94,9 @@ test.describe('the same log on every device (US1)', () => {
   });
 });
 
-test('existing data merges on the first sync, with nothing lost or doubled (US2)', async ({ browser }, testInfo) => {
+test('existing data merges on the first sync, with nothing lost or doubled (US2)', async ({
+  browser,
+}, testInfo) => {
   const { account } = await newAccount(browser, testInfo, 'mrg');
   const a = await newDevice(browser, testInfo);
   const b = await newDevice(browser, testInfo);
@@ -70,10 +104,16 @@ test('existing data merges on the first sync, with nothing lost or doubled (US2)
   await b.page.goto('/');
   const food = () => [{ id: randomUUID(), name: 'Greek yogurt' }];
   await seedV1Device(a.page, account.id, {
-    entries: [{ id: randomUUID(), name: 'Greek yogurt' }, { id: randomUUID(), name: 'From device A' }],
+    entries: [
+      { id: randomUUID(), name: 'Greek yogurt' },
+      { id: randomUUID(), name: 'From device A' },
+    ],
     foods: food(),
   });
-  await seedV1Device(b.page, account.id, { entries: [{ id: randomUUID(), name: 'From device B' }], foods: food() });
+  await seedV1Device(b.page, account.id, {
+    entries: [{ id: randomUUID(), name: 'From device B' }],
+    foods: food(),
+  });
 
   await signInOn(a, account);
   await signInOn(b, account);
@@ -82,19 +122,29 @@ test('existing data merges on the first sync, with nothing lost or doubled (US2)
     await expect(entryList(page)).toContainText('From device A', { timeout: SYNC_TIMEOUT * 2 });
     await expect(entryList(page)).toContainText('From device B', { timeout: SYNC_TIMEOUT * 2 });
     await expect(entryList(page).getByRole('button', { name: /greek yogurt/i })).toHaveCount(1);
-    await expect(page.getByRole('group', { name: 'Recent foods' }).getByRole('button', { name: 'Greek yogurt' })).toHaveCount(1);
+    await expect(
+      page
+        .getByRole('group', { name: 'Recent foods' })
+        .getByRole('button', { name: 'Greek yogurt' }),
+    ).toHaveCount(1);
   }
-  expect(adminSql(`select count(*) from macro_data.saved_foods where user_id = '${account.id}';`)).toBe('1');
+  expect(
+    adminSql(`select count(*) from macro_data.saved_foods where user_id = '${account.id}';`),
+  ).toBe('1');
   expect(
     adminSql(
-      `select count(*) from macro_data.log_entries e join macro_data.saved_foods f on f.user_id = e.user_id and f.id = e.saved_food_id
+      // Feature 009: an entry's foods live in items, each linked to its saved food.
+      `select count(*) from macro_data.log_entries e join macro_data.saved_foods f
+         on f.user_id = e.user_id and f.id = (e.items -> 0 ->> 'savedFoodId')::uuid
        where e.user_id = '${account.id}' and e.name = 'Greek yogurt';`,
     ),
   ).toBe('1');
 });
 
 test.describe('offline (US3)', () => {
-  test('logging keeps working, and changes reach the other device on reconnect', async ({ browser }, testInfo) => {
+  test('logging keeps working, and changes reach the other device on reconnect', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'off');
     const b = await anotherDevice(browser, testInfo, account);
     await logManually(a.page, 'Oats', 12);
@@ -116,19 +166,25 @@ test.describe('offline (US3)', () => {
     await waitForSynced(a.page);
   });
 
-  test('a saved food takes the same taps offline as online, and no more than 3 (SC-004)', async ({ browser }, testInfo) => {
+  test('a saved food takes the same taps offline as online, and no more than 3 (SC-004)', async ({
+    browser,
+  }, testInfo) => {
     const { first: a } = await newAccount(browser, testInfo, 'tap');
     await logManually(a.page, 'Skyr', 11);
     await a.context.setOffline(true);
 
-    const quickPick = a.page.getByRole('group', { name: 'Recent foods' }).getByRole('button', { name: 'Skyr' });
+    const quickPick = a.page
+      .getByRole('group', { name: 'Recent foods' })
+      .getByRole('button', { name: 'Skyr' });
     await quickPick.click(); // 1
     await a.page.getByRole('button', { name: 'Log', exact: true }).click(); // 2
 
     await expect(entryList(a.page).getByRole('button', { name: /skyr/i })).toHaveCount(2);
   });
 
-  test('signing out warns, keeps the change private, and syncs it on return', async ({ browser }, testInfo) => {
+  test('signing out warns, keeps the change private, and syncs it on return', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'out');
     const b = await anotherDevice(browser, testInfo, account);
 
@@ -189,19 +245,25 @@ test.describe('your own data (US4)', () => {
     await waitForSynced(a.page);
     await b.page.reload();
 
-    await expect(b.page.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
+    await expect(b.page.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({
+      timeout: SYNC_TIMEOUT,
+    });
     await expect(b.page.getByText('Only mine')).toHaveCount(0);
   });
 });
 
-test('a tab left open never takes in the data of the next person on that browser (threat S16)', async ({ browser }, testInfo) => {
+test('a tab left open never takes in the data of the next person on that browser (threat S16)', async ({
+  browser,
+}, testInfo) => {
   const { account: first, first: browserProfile } = await newAccount(browser, testInfo, 'taba');
   const { account: second, first: secondDevice } = await newAccount(browser, testInfo, 'tabb');
   await logManually(secondDevice.page, 'Private dinner', 40);
   await waitForSynced(secondDevice.page);
 
   const staleTab = browserProfile.page;
-  await expect(staleTab.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expect(staleTab.getByRole('button', { name: 'Synced', exact: true })).toBeVisible({
+    timeout: SYNC_TIMEOUT,
+  });
 
   // The same browser, in a new tab: the first person leaves and the second signs in, so the cookie changes hands.
   const newTab = await browserProfile.context.newPage();
@@ -233,7 +295,9 @@ test('a tab left open never takes in the data of the next person on that browser
   await expect(staleTab.getByText('Private dinner')).toHaveCount(0);
 });
 
-test('a meal change shows in the same group on the other device (US5)', async ({ browser }, testInfo) => {
+test('a meal change shows in the same group on the other device (US5)', async ({
+  browser,
+}, testInfo) => {
   const { account, first: a } = await newAccount(browser, testInfo, 'meal');
   const b = await anotherDevice(browser, testInfo, account);
   await logManually(a.page, 'Porridge', 8);
@@ -243,12 +307,18 @@ test('a meal change shows in the same group on the other device (US5)', async ({
   await a.page.getByRole('combobox', { name: 'Meal' }).selectOption('dinner');
   await a.page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toBeVisible({ timeout: SYNC_TIMEOUT });
-  await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toContainText('200 kcal');
+  await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toBeVisible({
+    timeout: SYNC_TIMEOUT,
+  });
+  await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toContainText(
+    '200 kcal',
+  );
 });
 
 test.describe('undoing a mistake (US6)', () => {
-  test('an entry deleted on one device can be restored on the other, with its history', async ({ browser }, testInfo) => {
+  test('an entry deleted on one device can be restored on the other, with its history', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'undo');
     const b = await anotherDevice(browser, testInfo, account);
     await logManually(a.page, 'Dinner', 30);
@@ -274,7 +344,9 @@ test.describe('undoing a mistake (US6)', () => {
     await expect(a.page.getByRole('list', { name: 'Versions' })).toContainText('Deleted');
   });
 
-  test('an edit that loses to a delete is kept, and the entry stays deleted', async ({ browser }, testInfo) => {
+  test('an edit that loses to a delete is kept, and the entry stays deleted', async ({
+    browser,
+  }, testInfo) => {
     const { account, first: a } = await newAccount(browser, testInfo, 'lose');
     const b = await anotherDevice(browser, testInfo, account);
     await logManually(a.page, 'Stew', 10);
@@ -290,15 +362,21 @@ test.describe('undoing a mistake (US6)', () => {
     await b.page.reload();
     await expect(entryList(b.page)).not.toBeVisible();
     expect(
-      adminSql(`select count(*) from macro_data.entry_versions where user_id = '${account.id}' and quantity_amount = 321;`),
+      adminSql(
+        `select count(*) from macro_data.entry_versions
+         where user_id = '${account.id}' and (items -> 0 -> 'quantity' ->> 'amount')::numeric = 321;`,
+      ),
     ).toBe('1');
   });
 });
 
-test('the most used food comes first on both devices, and follows deletes (US7)', async ({ browser }, testInfo) => {
+test('the most used food comes first on both devices, and follows deletes (US7)', async ({
+  browser,
+}, testInfo) => {
   const { account, first: a } = await newAccount(browser, testInfo, 'pick');
   const b = await anotherDevice(browser, testInfo, account);
-  const firstPick = (page: typeof a.page) => page.getByRole('group', { name: 'Recent foods' }).getByRole('button').first();
+  const firstPick = (page: typeof a.page) =>
+    page.getByRole('group', { name: 'Recent foods' }).getByRole('button').first();
 
   await logManually(a.page, 'Eggs', 6);
   await logManually(a.page, 'Eggs', 6);
@@ -315,7 +393,9 @@ test('the most used food comes first on both devices, and follows deletes (US7)'
   await expect(firstPick(b.page)).toHaveText('Oats', { timeout: SYNC_TIMEOUT });
 });
 
-test('trends match the day on another device, and work offline (US8)', async ({ browser }, testInfo) => {
+test('trends match the day on another device, and work offline (US8)', async ({
+  browser,
+}, testInfo) => {
   const { account, first: a } = await newAccount(browser, testInfo, 'trnd');
   const b = await anotherDevice(browser, testInfo, account);
   await logManually(a.page, 'Lunch', 30);
@@ -331,4 +411,68 @@ test('trends match the day on another device, and work offline (US8)', async ({ 
   await b.page.getByRole('button', { name: '30 days' }).click();
   await expect(rows).toHaveCount(31);
   await expect(rows.last()).toContainText('200 kcal');
+});
+
+// Feature 009 T051: recent meals come from synced entries, so every device has the same list.
+test.describe('recent meals on every device (009 US2)', () => {
+  test('match on both, a re-add reaches the other whole, and a delete leaves both lists', async ({
+    browser,
+  }, testInfo) => {
+    const { account, first: a } = await newAccount(browser, testInfo, 'rmeal');
+    const b = await anotherDevice(browser, testInfo, account);
+    await logMealManually(a.page, ['Rice', 'Beans', 'Salsa']);
+
+    await expect(recentMeals(b.page)).toContainText('Rice, Beans, Salsa', {
+      timeout: SYNC_TIMEOUT,
+    });
+    await expect(recentMeals(a.page)).toContainText('Rice, Beans, Salsa');
+
+    await recentMeals(a.page)
+      .getByRole('button', { name: /Rice, Beans, Salsa/ })
+      .click();
+    await a.page.getByRole('button', { name: 'Log', exact: true }).click();
+    await expect(
+      entryList(b.page).getByRole('button', { name: /Rice, Beans, Salsa.*3 foods/ }),
+    ).toHaveCount(2, {
+      timeout: SYNC_TIMEOUT,
+    });
+    await expect(totals(b.page)).toContainText('600 kcal');
+
+    for (const remaining of [2, 1]) {
+      await expect(
+        entryList(a.page).getByRole('button', { name: /Rice, Beans, Salsa/ }),
+      ).toHaveCount(remaining);
+      await entryList(a.page)
+        .getByRole('button', { name: /Rice, Beans, Salsa/ })
+        .first()
+        .click();
+      await a.page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await a.page.getByRole('button', { name: /yes, delete/i }).click();
+    }
+    await expect(recentMeals(a.page)).toHaveCount(0);
+    await expect(recentMeals(b.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+  });
+
+  test('a meal re-added offline waits to sync, then reaches the other device', async ({
+    browser,
+  }, testInfo) => {
+    const { account, first: a } = await newAccount(browser, testInfo, 'rmoff');
+    const b = await anotherDevice(browser, testInfo, account);
+    await logMealManually(a.page, ['Toast', 'Jam']);
+    await expect(entryList(b.page)).toContainText('Toast, Jam', { timeout: SYNC_TIMEOUT });
+
+    await a.context.setOffline(true);
+    await recentMeals(a.page)
+      .getByRole('button', { name: /Toast, Jam/ })
+      .click();
+    await a.page.getByRole('button', { name: 'Log', exact: true }).click();
+    await expect(entryList(a.page).getByRole('button', { name: /Toast, Jam/ })).toHaveCount(2);
+    await expect(a.page.getByRole('button', { name: 'Offline: will sync later' })).toBeVisible();
+
+    await a.context.setOffline(false);
+    await expect(entryList(b.page).getByRole('button', { name: /Toast, Jam/ })).toHaveCount(2, {
+      timeout: SYNC_TIMEOUT,
+    });
+    await waitForSynced(a.page);
+  });
 });

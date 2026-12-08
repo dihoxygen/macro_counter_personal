@@ -34,7 +34,7 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
     private Task<double> AmountFor(ActiveUser user, Guid id) => Sql.Scalar<double>(db.AdminConnectionString,
-        "select quantity_amount from macro_data.log_entries where user_id = @u and id = @i", ("u", user.Id), ("i", id));
+        "select (items->0->'quantity'->>'amount')::float8 from macro_data.log_entries where user_id = @u and id = @i", ("u", user.Id), ("i", id));
 
     [Fact]
     public async Task Upserting_with_another_users_id_makes_your_own_row()
@@ -47,6 +47,35 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
         Assert.Equal(["applied"], result.Statuses());
         Assert.Equal(100, await AmountFor(_yUser, id));
         Assert.Equal(999, await AmountFor(_xUser, id));
+    }
+
+    [Fact]
+    public async Task A_calorie_goal_with_another_users_id_stays_their_own()
+    {
+        var id = Guid.NewGuid();
+        await _y.PushAsync(Now, Upsert("calorieGoal", id, CalorieGoal(id, Now.AddMinutes(-1), 2200)));
+
+        var result = await _x.PushAsync(Now, Upsert("calorieGoal", id, CalorieGoal(id, Now, 1200)));
+
+        Assert.Equal(["applied"], result.Statuses());
+        Task<double> KcalFor(ActiveUser user) => Sql.Scalar<double>(db.AdminConnectionString,
+            "select kcal from macro_data.calorie_goals where user_id = @u and id = @i", ("u", user.Id), ("i", id));
+        Assert.Equal(2200, await KcalFor(_yUser));
+        Assert.Equal(1200, await KcalFor(_xUser));
+        Assert.Equal(2200, (await _y.PullAllAsync()).Find("calorieGoal", id)!.Value.GetProperty("record").GetProperty("kcal").GetDouble());
+    }
+
+    [Fact]
+    public async Task A_calorie_goal_push_without_a_session_is_refused_and_stores_nothing()
+    {
+        var anonymous = new AuthClient(_factory);
+        var id = Guid.NewGuid();
+
+        var response = await anonymous.PostAsync("/api/sync/push",
+            new { clientNow = Iso(Now), changes = new[] { Upsert("calorieGoal", id, CalorieGoal(id, Now)) } });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0L, await Sql.Scalar<long>(db.AdminConnectionString, "select count(*) from macro_data.calorie_goals"));
     }
 
     [Fact]
@@ -83,16 +112,16 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
 
         await _x.PushAsync(Now, Insert(state, Version(state, entry, Now, Now, amount: 999)));
 
-        Assert.Equal(100, (await _y.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").GetProperty("quantity").GetProperty("amount").GetDouble());
-        Assert.Equal(999, (await _x.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(100, (await _y.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(999, (await _x.PullAllAsync()).Find("version", state)!.Value.GetProperty("record").FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
     }
 
     [Fact]
     public async Task A_pull_never_contains_another_users_records()
     {
-        var (mine, theirs, theirFood, theirGoal) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (mine, theirs, theirFood, theirGoal, theirCalories) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await _y.PushAsync(Now, Upsert("entry", theirs, Entry(theirs, Now)), Upsert("food", theirFood, Food(theirFood, Now)),
-            Upsert("goal", theirGoal, Goal(theirGoal, Now)));
+            Upsert("goal", theirGoal, Goal(theirGoal, Now)), Upsert("calorieGoal", theirCalories, CalorieGoal(theirCalories, Now)));
         await _x.PushAsync(Now, Upsert("entry", mine, Entry(mine, Now)));
 
         var changes = await _x.PullAllAsync();

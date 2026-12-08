@@ -203,6 +203,7 @@ function AccountData({
         entries: data.entries,
         savedFoods: data.savedFoods,
         goals: data.goals,
+        calorieGoals: data.calorieGoals,
         log: data.log,
         devicePreferences: data.devicePreferences,
         entryVersions: data.entryVersions,

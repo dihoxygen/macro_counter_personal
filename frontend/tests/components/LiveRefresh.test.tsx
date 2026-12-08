@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { item, saveFoodFrom } from '../../src/test/meals';
+import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Services } from '../../src/app/services';
@@ -6,6 +7,7 @@ import { createChanges } from '../../src/data/changes';
 import type { NewEntry } from '../../src/data/repositories';
 import { toDayKey } from '../../src/domain/days';
 import { QuickPicks } from '../../src/features/add-food/QuickPicks';
+import { RecentMeals } from '../../src/features/add-food/RecentMeals';
 import { GoalSettings } from '../../src/features/goal/GoalSettings';
 import { RecentFoods } from '../../src/features/recent/RecentFoods';
 import { TodayScreen } from '../../src/features/today/TodayScreen';
@@ -17,10 +19,15 @@ const entry = (name: string): NewEntry => ({
   dayKey: toDayKey(now),
   loggedAt: now.toISOString(),
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'breakfast',
 });
 
@@ -44,9 +51,17 @@ describe('changes from another device', () => {
 
   it('reach the quick picks', async () => {
     const { changes, services } = await setup();
-    await renderWithServices(<QuickPicks refreshKey={0} disabled={false} onPick={() => undefined} onMore={() => undefined} />, services);
+    await renderWithServices(
+      <QuickPicks
+        refreshKey={0}
+        disabled={false}
+        onPick={() => undefined}
+        onMore={() => undefined}
+      />,
+      services,
+    );
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['food'])));
 
     expect(await screen.findByRole('button', { name: 'Oats' })).toBeInTheDocument();
@@ -57,7 +72,7 @@ describe('changes from another device', () => {
     await renderWithServices(<RecentFoods onLogged={() => undefined} />, services);
     expect(await screen.findByText(/no saved foods yet/i)).toBeInTheDocument();
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['food'])));
 
     expect(await screen.findByRole('button', { name: /oats/i })).toBeInTheDocument();
@@ -67,7 +82,7 @@ describe('changes from another device', () => {
     const user = userEvent.setup();
     const { changes, services } = await setup();
     await renderWithServices(<GoalSettings onSaved={() => undefined} />, services);
-    const field = await screen.findByRole('spinbutton');
+    const field = await screen.findByLabelText(/daily protein goal/i);
 
     await services.goals.setGoal(toDayKey(now), 150);
     await act(async () => changes.emit(new Set(['goal'])));
@@ -81,12 +96,38 @@ describe('changes from another device', () => {
     expect(field).toHaveValue(12);
   });
 
+  // Feature 009 T049 (contracts §8): a meal deleted on another device leaves recent meals here too.
+  it('reach the recent meals, so a deleted meal leaves them', async () => {
+    const { changes, services } = await setup();
+    const meal = await services.entries.create({
+      ...entry('Rice, Beans'),
+      items: [item('Rice'), item('Beans')],
+    });
+    await renderWithServices(
+      <RecentMeals
+        refreshKey={0}
+        disabled={false}
+        onPick={() => undefined}
+        onMore={() => undefined}
+      />,
+      services,
+    );
+    expect(await screen.findByRole('button', { name: /rice, beans/i })).toBeInTheDocument();
+
+    await services.entries.delete(meal.id);
+    await act(async () => changes.emit(new Set(['entry'])));
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: /rice, beans/i })).toBeNull(),
+    );
+  });
+
   it('ignore changes the screen does not show', async () => {
     const { changes, services } = await setup();
     await renderWithServices(<RecentFoods onLogged={() => undefined} />, services);
     await screen.findByText(/no saved foods yet/i);
 
-    await services.savedFoods.upsertFromEntry(entry('Oats'));
+    await saveFoodFrom(services.savedFoods, entry('Oats'));
     await act(async () => changes.emit(new Set(['version'])));
 
     expect(screen.queryByRole('button', { name: /oats/i })).not.toBeInTheDocument();

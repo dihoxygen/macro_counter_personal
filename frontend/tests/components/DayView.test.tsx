@@ -11,10 +11,15 @@ const entry = (dayKey: string, name: string, proteinG: number): NewEntry => ({
   dayKey,
   loggedAt: `${dayKey}T12:00:00.000Z`,
   name,
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
-  source: 'manual',
-  savedFoodId: null,
+  items: [
+    {
+      name: name,
+      quantity: { amount: 100, unit: 'g' },
+      macros: { kcal: proteinG * 4, proteinG, carbsG: 0, fatG: 0 },
+      source: 'manual',
+      savedFoodId: null,
+    },
+  ],
   mealCategory: 'lunch',
 });
 
@@ -71,5 +76,35 @@ describe('DayView', () => {
     await user.click(screen.getByRole('button', { name: /previous day/i }));
     await user.click(screen.getByRole('button', { name: /previous day/i }));
     expect(await screen.findByText(/nothing logged/i)).toBeInTheDocument();
+  });
+});
+
+// Feature 008: each past day's calories against the calorie goal that applied that day (spec edge case "Past days").
+describe('DayView calories against the goal', () => {
+  const calories = () =>
+    within(screen.getByRole('region', { name: /totals/i })).getByRole('group', {
+      name: 'Calories',
+    });
+
+  it("shows the day's own calorie goal, not today's", async () => {
+    const services = await createTestServices({ now: () => now });
+    await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
+    await services.calorieGoals.setGoal('2026-10-01', 2000);
+    await services.calorieGoals.setGoal('2026-10-08', 1800);
+    await renderWithServices(<DayView />, services);
+
+    expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
+    await vi.waitFor(() => expect(calories()).toHaveTextContent('160 / 2,000 kcal'));
+  });
+
+  it('shows a plain total on a day with no calorie goal', async () => {
+    const services = await createTestServices({ now: () => now });
+    await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
+    await services.calorieGoals.setGoal('2026-10-08', 1800);
+    await renderWithServices(<DayView />, services);
+
+    expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
+    await vi.waitFor(() => expect(calories()).toHaveTextContent('160 kcal'));
+    expect(calories()).not.toHaveTextContent('/');
   });
 });

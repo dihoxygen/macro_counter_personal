@@ -39,7 +39,7 @@ namespace MacroCounter.Api.Data.Migrations
         /// history, and a policy pinning every row to macro.user_id. Connections are pooled, so the setting can be an
         /// empty string instead of absent; nullif keeps that case at "no rows" rather than a cast error.
         /// </summary>
-        private const string GrantAppRole = """
+        internal const string GrantAppRole = """
             create or replace function macro_admin.grant_app_role(p_role name) returns void
             language plpgsql
             set search_path = macro, extensions, public, pg_temp

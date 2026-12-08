@@ -1,5 +1,5 @@
 import { formatGrams, formatGramsOfGoal } from '../../domain/nutrition/format';
-import { proteinProgress, proteinSegments } from '../../domain/nutrition/proteinProgress';
+import { proteinProgress, proteinSegments } from '../../domain/nutrition/goalProgress';
 
 interface Props {
   loggedG: number;

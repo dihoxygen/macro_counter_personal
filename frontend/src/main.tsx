@@ -14,17 +14,12 @@ import { createChanges } from './data/changes.ts';
 import { DB_NAME, openDb, openUserDb } from './data/db.ts';
 import { openDeviceRepository } from './data/deviceRepository.ts';
 import { downloadFile } from './data/downloadFile.ts';
-import { IdbEntryRepository } from './data/entryRepository.ts';
-import { IdbEntryVersionRepository } from './data/entryVersionRepository.ts';
 import { readExport } from './data/exportData.ts';
 import { adoptLegacyData, databaseExists, deleteDatabase } from './data/legacyAdoption.ts';
 import { lockedRepositories } from './data/lockedData.ts';
 import { LogService } from './data/logService.ts';
-import { IdbProteinGoalRepository } from './data/proteinGoalRepository.ts';
-import { IdbSavedFoodRepository } from './data/savedFoodRepository.ts';
+import { createUserRepositories } from './data/userRepositories.ts';
 import { IdbDevicePreferences } from './data/devicePreferences.ts';
-import { browserIntroSession } from './data/introSession.ts';
-import { SplashGate } from './features/splash/SplashGate.tsx';
 import { browserCameraService } from './media/camera.ts';
 import { reencodePhoto } from './media/reencodePhoto.ts';
 import { createSyncService } from './sync/syncService.ts';
@@ -51,21 +46,20 @@ const services: Services = {
     const db = await openUserDb(userId);
     const changes = createChanges();
     const sync = createSyncService({ db, api: syncApiFor(userId), changes, now: () => new Date() });
-    const onWrite = () => sync.notifyLocalChange();
-    const entries = new IdbEntryRepository(db, onWrite);
-    const savedFoods = new IdbSavedFoodRepository(db, onWrite);
-    const goals = new IdbProteinGoalRepository(db, onWrite);
-    const entryVersions = new IdbEntryVersionRepository(db);
+    const { entries, savedFoods, goals, calorieGoals, entryVersions } = createUserRepositories(db, changes, () =>
+      sync.notifyLocalChange(),
+    );
     return {
       entries,
       savedFoods,
       goals,
+      calorieGoals,
       entryVersions,
       changes,
       sync,
       devicePreferences: new IdbDevicePreferences(db),
       log: new LogService(entries, savedFoods),
-      exportData: () => readExport({ entries, savedFoods, goals, entryVersions }, new Date()),
+      exportData: () => readExport({ entries, savedFoods, goals, calorieGoals, entryVersions }, new Date()),
       close: () => db.close(),
     };
   },
@@ -79,20 +73,13 @@ const services: Services = {
     }),
 };
 
-// Feature 005: the splash intro plays once per browser session. Decided here, before React renders,
-// because StrictMode runs state initializers twice and the second run would see the flag already set.
-const introSession = browserIntroSession();
-const playIntro = !introSession.hasPlayed();
-if (playIntro) introSession.markPlayed();
-
+// Feature 008 removed the splash intro (feature 005): the app opens straight to its first screen.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <SplashGate play={playIntro}>
-      <ServicesProvider services={services}>
-        <AuthGate>
-          <App />
-        </AuthGate>
-      </ServicesProvider>
-    </SplashGate>
+    <ServicesProvider services={services}>
+      <AuthGate>
+        <App />
+      </AuthGate>
+    </ServicesProvider>
   </StrictMode>,
 );

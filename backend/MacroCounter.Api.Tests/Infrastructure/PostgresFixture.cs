@@ -1,12 +1,18 @@
 using System.Security.Cryptography;
 using MacroCounter.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace MacroCounter.Api.Tests.Infrastructure;
 
 [CollectionDefinition("Postgres")]
 public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
+
+/// <summary>Its own database, for tests that migrate down and up again (009 T005), so other tests never see a half-migrated schema.</summary>
+[CollectionDefinition("PostgresMigrations")]
+public sealed class PostgresMigrationsCollection : ICollectionFixture<PostgresFixture>;
 
 /// <summary>
 /// A throwaway database on the local PostgreSQL server (research R14). It applies every migration as
@@ -66,6 +72,16 @@ public sealed class PostgresFixture : IAsyncLifetime
             grant.Parameters.AddWithValue("role", AppRole);
             await grant.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>Moves the schema to <paramref name="target"/> (a migration id), or to the latest migration when null.</summary>
+    public async Task MigrateToAsync(string? target = null)
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>();
+        IdentityDbContext.UseMacroNpgsql(options, AdminConnectionString);
+        await using var context = new IdentityDbContext(options.Options);
+        await context.GetService<IMigrator>().MigrateAsync(target);
+        NpgsqlConnection.ClearAllPools();
     }
 
     /// <summary>Empties every table so each test starts clean.</summary>

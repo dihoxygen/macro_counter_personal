@@ -34,7 +34,7 @@ public class SyncHistoryTests(PostgresFixture db) : IAsyncLifetime
         "select change_type from macro_data.entry_versions where id = @v", ("v", version));
 
     private Task<double> VersionAmount(Guid version) => Sql.Scalar<double>(db.AdminConnectionString,
-        "select quantity_amount from macro_data.entry_versions where id = @v", ("v", version));
+        "select (items->0->'quantity'->>'amount')::float8 from macro_data.entry_versions where id = @v", ("v", version));
 
     private async Task<Guid> SeedLive(double amount = 100)
     {
@@ -163,7 +163,7 @@ public class SyncHistoryTests(PostgresFixture db) : IAsyncLifetime
         await _client.PushAsync(Now, Delete(_id, Now));
 
         Assert.Equal(0L, await Sql.Scalar<long>(db.AdminConnectionString,
-            "select count(*) from macro_data.log_entries where id = @i and (name is not null or kcal is not null or day_key is not null)",
+            "select count(*) from macro_data.log_entries where id = @i and (name is not null or kcal is not null or day_key is not null or items is not null)",
             ("i", _id)));
         Assert.Equal(100, await VersionAmount(first));
     }
@@ -222,6 +222,6 @@ public class SyncHistoryTests(PostgresFixture db) : IAsyncLifetime
         var record = version.Value.GetProperty("record");
         Assert.Equal(_id, record.GetProperty("entryId").GetGuid());
         Assert.Equal("edit", record.GetProperty("changeType").GetString());
-        Assert.Equal(100, record.GetProperty("quantity").GetProperty("amount").GetDouble());
+        Assert.Equal(100, record.FirstItem().GetProperty("quantity").GetProperty("amount").GetDouble());
     }
 }

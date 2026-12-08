@@ -1,3 +1,4 @@
+import { withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,28 +6,58 @@ import App from '../../src/App';
 import { TodayScreen } from '../../src/features/today/TodayScreen';
 import { toDayKey } from '../../src/domain/days';
 import type { NewEntry } from '../../src/data/repositories';
+import type { MealItem } from '../../src/domain/types';
 import { createTestServices, renderWithServices } from './testServices';
 import { bananaItem, estimateOf } from './fixtures';
 
 const today = () => toDayKey(new Date());
 
-const entry = (overrides: Partial<NewEntry>): NewEntry => ({
-  dayKey: today(),
-  loggedAt: new Date().toISOString(),
-  name: 'Food',
-  quantity: { amount: 100, unit: 'g' },
-  macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
-  source: 'manual',
-  savedFoodId: null,
-  mealCategory: 'lunch',
-  ...overrides,
-});
+/** A one-food meal; a name or food fields among the overrides apply to the food as well. */
+const entry = (
+  overrides: Partial<NewEntry> & Partial<Pick<MealItem, 'quantity' | 'macros' | 'source'>>,
+): NewEntry => {
+  const { quantity, macros, source, ...meal } = overrides;
+  const base: NewEntry = {
+    dayKey: today(),
+    loggedAt: new Date().toISOString(),
+    name: 'Food',
+    items: [
+      {
+        name: 'Food',
+        quantity: { amount: 100, unit: 'g' },
+        macros: { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 },
+        source: 'manual',
+        savedFoodId: null,
+      },
+    ],
+    mealCategory: 'lunch',
+    ...meal,
+  };
+  return withFood(base, {
+    name: base.name,
+    ...(quantity && { quantity }),
+    ...(macros && { macros }),
+    ...(source && { source }),
+  });
+};
 
 describe('TodayScreen', () => {
   it("shows today's formatted totals and the entries ordered by loggedAt", async () => {
     const services = await createTestServices();
-    await services.entries.create(entry({ name: 'Dinner', loggedAt: '2026-10-08T19:00:00.000Z', macros: { kcal: 600.4, proteinG: 40.26, carbsG: 50, fatG: 20 } }));
-    await services.entries.create(entry({ name: 'Breakfast', loggedAt: '2026-10-08T07:00:00.000Z', macros: { kcal: 300, proteinG: 20, carbsG: 30, fatG: 10.1 } }));
+    await services.entries.create(
+      entry({
+        name: 'Dinner',
+        loggedAt: '2026-10-08T19:00:00.000Z',
+        macros: { kcal: 600.4, proteinG: 40.26, carbsG: 50, fatG: 20 },
+      }),
+    );
+    await services.entries.create(
+      entry({
+        name: 'Breakfast',
+        loggedAt: '2026-10-08T07:00:00.000Z',
+        macros: { kcal: 300, proteinG: 20, carbsG: 30, fatG: 10.1 },
+      }),
+    );
 
     await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
 
@@ -37,10 +68,11 @@ describe('TodayScreen', () => {
     expect(within(totals).getByText('30.1 g')).toBeInTheDocument();
 
     const list = screen.getByRole('list', { name: /entries/i });
-    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      expect.stringContaining('Breakfast'),
-      expect.stringContaining('Dinner'),
-    ]);
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([expect.stringContaining('Breakfast'), expect.stringContaining('Dinner')]);
   });
 
   it('shows only entries whose dayKey is today', async () => {
@@ -57,12 +89,16 @@ describe('TodayScreen', () => {
   it('shows an empty state and zero totals with no entries', async () => {
     await renderWithServices(<TodayScreen onNavigate={vi.fn()} />);
     expect(await screen.findByText(/nothing logged yet/i)).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: /totals/i })).getByText('0 kcal')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: /totals/i })).getByText('0 kcal'),
+    ).toBeInTheDocument();
   });
 
   it('updates the totals right after a confirm', async () => {
     const user = userEvent.setup();
-    await renderWithServices(<App />, { estimateFromText: vi.fn(async () => estimateOf(bananaItem)) });
+    await renderWithServices(<App />, {
+      estimateFromText: vi.fn(async () => estimateOf(bananaItem)),
+    });
 
     // Feature 004: described and confirmed on Today, in the composer.
     const composer = await screen.findByRole('region', { name: 'Log food' });
@@ -72,7 +108,9 @@ describe('TodayScreen', () => {
 
     const totals = await screen.findByRole('region', { name: /totals/i });
     expect(await within(totals).findByText('105 kcal')).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: /entries/i })).getByText('Banana')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: /entries/i })).getByText('Banana'),
+    ).toBeInTheDocument();
   });
 });
 
@@ -83,7 +121,11 @@ describe('TodayScreen protein prominence and day rollover (US2)', () => {
     const groups = within(totals).getAllByRole('group');
     expect(groups[0]).toHaveAccessibleName('Protein');
     expect(groups[0]).toHaveClass('primary');
-    expect(groups.slice(1).map((g) => g.getAttribute('aria-label'))).toEqual(['Calories', 'Carbs', 'Fat']);
+    expect(groups.slice(1).map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Calories',
+      'Carbs',
+      'Fat',
+    ]);
     expect(groups.slice(1).some((g) => g.classList.contains('primary'))).toBe(false);
   });
 
@@ -103,7 +145,9 @@ describe('TodayScreen protein prominence and day rollover (US2)', () => {
 
       expect(await screen.findByText(/nothing logged yet/i)).toBeInTheDocument();
       expect(screen.queryByText('Late snack')).not.toBeInTheDocument();
-      expect(within(screen.getByRole('region', { name: /totals/i })).getByText('0 kcal')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('region', { name: /totals/i })).getByText('0 kcal'),
+      ).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -156,5 +200,43 @@ describe('TodayScreen header navigation', () => {
       expect(screen.getAllByRole('button', { name })).toHaveLength(1);
       expect(within(header()).getByRole('button', { name })).toBeInTheDocument();
     }
+  });
+});
+
+// Feature 008 (SC-003): the pinned bar and the totals panel always show the same calories.
+describe('Today calories against the goal', () => {
+  it('the totals panel and the calorie bar agree', async () => {
+    const services = await createTestServices();
+    const today = toDayKey(new Date());
+    await services.calorieGoals.setGoal(today, 2000);
+    for (const kcal of [389.4, 122.3, 105.6]) {
+      await services.entries.create({
+        dayKey: today,
+        loggedAt: new Date().toISOString(),
+        name: `Food ${kcal}`,
+        items: [
+          {
+            name: `Food ${kcal}`,
+            quantity: { amount: 100, unit: 'g' },
+            macros: { kcal, proteinG: 1, carbsG: 1, fatG: 1 },
+            source: 'manual',
+            savedFoodId: null,
+          },
+        ],
+        mealCategory: 'breakfast',
+      });
+    }
+    await renderWithServices(<App />, services);
+
+    const panel = () =>
+      within(screen.getByRole('region', { name: /totals/i })).getByRole('group', {
+        name: 'Calories',
+      });
+    await vi.waitFor(() => expect(panel()).toHaveTextContent('617 / 2,000 kcal'));
+    await vi.waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Calorie goal' })).toHaveTextContent(
+        '617 / 2,000 kcal',
+      ),
+    );
   });
 });

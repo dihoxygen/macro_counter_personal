@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { EstimateError, type Estimate } from '../../api/estimates';
 import { useServices } from '../../app/services';
-import { startReview, toEntries, type ReviewState } from '../../domain/review';
+import { startReview, toMealEntry, type ReviewState } from '../../domain/review';
 
 export type Phase =
   | { kind: 'input' }
@@ -24,7 +24,11 @@ export function useEstimateFlow(onConfirmed: () => void) {
     try {
       const estimate = await request(current.signal);
       if (current.signal.aborted) return;
-      setPhase(estimate.recognized ? { kind: 'review', state: startReview(estimate) } : { kind: 'unrecognized' });
+      setPhase(
+        estimate.recognized
+          ? { kind: 'review', state: startReview(estimate) }
+          : { kind: 'unrecognized' },
+      );
     } catch (error) {
       if (current.signal.aborted) return;
       setPhase({ kind: 'error', message: messageFor(error) });
@@ -39,7 +43,8 @@ export function useEstimateFlow(onConfirmed: () => void) {
   const reset = () => setPhase({ kind: 'input' });
 
   const confirm = async (state: ReviewState) => {
-    await services.log.confirmEntries(toEntries(state, services.now()));
+    // One estimate is one meal (FR-004), however many foods it holds.
+    await services.log.confirmMeal(toMealEntry(state, services.now()));
     onConfirmed();
   };
 

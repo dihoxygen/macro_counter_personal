@@ -1,3 +1,4 @@
+import { item, saveFoodFrom } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -196,10 +197,15 @@ describe('Composer: describe on Today', () => {
       dayKey: today(),
       loggedAt: new Date().toISOString(),
       name: 'Logged',
-      quantity: { amount: 100, unit: 'g' },
-      macros: { kcal: 384, proteinG: 96, carbsG: 0, fatG: 0 },
-      source: 'manual',
-      savedFoodId: null,
+      items: [
+        {
+          name: 'Logged',
+          quantity: { amount: 100, unit: 'g' },
+          macros: { kcal: 384, proteinG: 96, carbsG: 0, fatG: 0 },
+          source: 'manual',
+          savedFoodId: null,
+        },
+      ],
       mealCategory: 'lunch',
     });
     await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
@@ -298,7 +304,7 @@ describe('Composer: review behaviour (ported)', () => {
     await user.click(confirm);
 
     await vi.waitFor(async () =>
-      expect((await services.entries.listByDay(today()))[0]!.macros.kcal).toBe(400),
+      expect((await services.entries.listByDay(today()))[0]!.items[0]!.macros.kcal).toBe(400),
     );
   });
 
@@ -330,8 +336,8 @@ describe('Composer: review behaviour (ported)', () => {
 
     await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(1));
     const [entry] = await services.entries.listByDay(today());
-    expect(entry!.macros.proteinG).toBe(2);
-    expect(entry!.source).toBe('ai-edited');
+    expect(entry!.items[0]!.macros.proteinG).toBe(2);
+    expect(entry!.items[0]!.source).toBe('ai-edited');
   });
 
   it('rejects an invalid edit with an inline error', async () => {
@@ -348,14 +354,15 @@ describe('Composer: review behaviour (ported)', () => {
     expect(within(item).getByRole('alert')).toHaveTextContent(/0 or more/i);
   });
 
-  it('confirming an unedited estimate saves source ai', async () => {
+  it('confirming an unedited estimate logs one meal, every food with source ai (feature 009)', async () => {
     const { user, composer, services } = await setup(async () => estimateOf(eggItem, toastItem));
     await describeFood(user, composer, 'egg and toast');
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
 
-    await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(2));
-    const entries = await services.entries.listByDay(today());
-    expect(entries.map((e) => [e.name, e.source])).toEqual([
+    await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(1));
+    const [meal] = await services.entries.listByDay(today());
+    expect(meal!.name).toBe('Egg, Toast');
+    expect(meal!.items.map((i) => [i.name, i.source])).toEqual([
       ['Egg', 'ai'],
       ['Toast', 'ai'],
     ]);
@@ -567,5 +574,140 @@ describe('Composer: after a manual save', () => {
     await fill(user, composer);
     await vi.waitFor(async () => expect(await services.entries.listByDay(today())).toHaveLength(1));
     expect(pressed(composer, 'Manual')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+// Feature 009 T079 (FR-025, FR-027, contracts §10): every path opens with the composer's meal.
+describe('Composer: the meal chosen before logging', () => {
+  const afternoon = new Date(2026, 11, 8, 15, 30); // Lunch by the clock
+
+  async function mealSetup(overrides: Partial<Services> = {}) {
+    const user = userEvent.setup();
+    const services = await createTestServices({
+      now: () => afternoon,
+      estimateFromText: vi.fn(async () => estimateOf(eggItem, toastItem, bananaItem)) as never,
+      ...overrides,
+    });
+    const meal = await services.entries.create({
+      dayKey: '2026-12-07',
+      loggedAt: '2026-12-07T12:00:00.000Z',
+      name: 'Rice, Beans',
+      mealCategory: 'lunch',
+      items: [item('Rice', { kcal: 200 }), item('Beans', { kcal: 120 })],
+    });
+    await saveFoodFrom(services.savedFoods, { ...meal, name: 'Skyr', ...flatSkyr });
+    await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
+    const composer = await screen.findByRole('region', { name: 'Log food' });
+    await within(composer).findByRole('group', { name: 'Recent meals' });
+    await within(composer).findByRole('group', { name: 'Recent foods' });
+    return { user, services, composer };
+  }
+
+  const flatSkyr = {
+    quantity: { amount: 150, unit: 'g' as const },
+    macros: { kcal: 90, proteinG: 16, carbsG: 6, fatG: 0.3 },
+    source: 'manual' as const,
+  };
+  const mealRadio = (composer: HTMLElement, name: string) =>
+    within(within(composer).getByRole('radiogroup', { name: 'Meal' })).getByRole('radio', { name });
+  const mealField = (container: HTMLElement) =>
+    within(container).getByRole('combobox', { name: 'Meal' });
+  const logged = (services: Services) => services.entries.listByDay(toDayKey(afternoon));
+
+  it('selects Lunch at 3:30 pm', async () => {
+    const { composer } = await mealSetup();
+    expect(mealRadio(composer, 'Lunch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('with Dinner picked, an estimate opens and saves in Dinner', async () => {
+    const { user, services, composer } = await mealSetup();
+    await user.click(mealRadio(composer, 'Dinner'));
+    await describeFood(user, composer, 'eggs, toast and a banana');
+    const card = await screen.findByRole('region', { name: 'Review estimate' });
+
+    expect(mealField(card)).toHaveValue('dinner');
+    await user.click(within(card).getByRole('button', { name: 'Confirm' }));
+    await vi.waitFor(async () => expect(await logged(services)).toHaveLength(1));
+    expect((await logged(services))[0]!.mealCategory).toBe('dinner');
+  });
+
+  it('with Dinner picked, the manual form saves in Dinner', async () => {
+    const { user, services, composer } = await mealSetup();
+    await user.click(mealRadio(composer, 'Dinner'));
+    await user.click(within(composer).getByRole('button', { name: 'Manual' }));
+
+    expect(mealField(composer)).toHaveValue('dinner');
+    await user.type(within(composer).getByLabelText('Food name'), 'Soup');
+    for (const label of ['Amount', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)']) {
+      await user.type(within(composer).getByLabelText(label), '10');
+    }
+    await user.click(within(composer).getByRole('button', { name: /^save$/i }));
+    await vi.waitFor(async () => expect(await logged(services)).toHaveLength(1));
+    expect((await logged(services))[0]!.mealCategory).toBe('dinner');
+  });
+
+  it('with Dinner picked, a recent food and a recent meal save in Dinner', async () => {
+    const { user, services, composer } = await mealSetup();
+    await user.click(mealRadio(composer, 'Dinner'));
+
+    await user.click(within(composer).getByRole('button', { name: 'Skyr' }));
+    expect(mealField(composer)).toHaveValue('dinner');
+    await user.click(within(composer).getByRole('button', { name: 'Log' }));
+    await vi.waitFor(async () => expect(await logged(services)).toHaveLength(1));
+
+    await user.click(within(composer).getByRole('button', { name: /Rice, Beans/ }));
+    expect(mealField(screen.getByRole('region', { name: 'Re-add Rice, Beans' }))).toHaveValue(
+      'dinner',
+    );
+    await user.click(within(composer).getByRole('button', { name: 'Log' }));
+    await vi.waitFor(async () => expect(await logged(services)).toHaveLength(2));
+
+    expect((await logged(services)).map((e) => e.mealCategory)).toEqual(['dinner', 'dinner']);
+  });
+
+  it("changing a confirm step's Meal saves there and leaves the composer's choice alone", async () => {
+    const { user, services, composer } = await mealSetup();
+    await user.click(within(composer).getByRole('button', { name: 'Skyr' }));
+    await user.selectOptions(mealField(composer), 'Snacks');
+    await user.click(within(composer).getByRole('button', { name: 'Log' }));
+
+    await vi.waitFor(async () => expect(await logged(services)).toHaveLength(1));
+    expect((await logged(services))[0]!.mealCategory).toBe('snacks');
+    expect(mealRadio(composer, 'Lunch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it("an open card follows the composer's meal until its own Meal is set by hand", async () => {
+    const { user, composer } = await mealSetup();
+    await describeFood(user, composer, 'eggs, toast and a banana');
+    const card = await screen.findByRole('region', { name: 'Review estimate' });
+    expect(mealField(card)).toHaveValue('lunch');
+
+    await user.click(mealRadio(composer, 'Dinner'));
+    expect(mealField(card)).toHaveValue('dinner');
+
+    await user.selectOptions(mealField(card), 'Breakfast');
+    await user.click(mealRadio(composer, 'Snacks'));
+    expect(mealField(card)).toHaveValue('breakfast');
+  });
+
+  it('a three-item estimate in Lunch has one Meal field and is confirmed as one meal (US5 scenario 9)', async () => {
+    const { user, services, composer } = await mealSetup();
+    const confirmMeal = vi.spyOn(services.log, 'confirmMeal');
+    await describeFood(user, composer, 'eggs, toast and a banana');
+    const card = await screen.findByRole('region', { name: 'Review estimate' });
+
+    expect(within(card).getAllByRole('combobox', { name: 'Meal' })).toHaveLength(1);
+    expect(mealField(card)).toHaveValue('lunch');
+    for (const name of [eggItem.name, toastItem.name, bananaItem.name]) {
+      const itemCard = within(card).getByRole('group', { name });
+      expect(within(itemCard).queryByRole('combobox', { name: 'Meal' })).toBeNull();
+      expect(within(itemCard).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+      expect(within(itemCard).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    }
+
+    await user.click(within(card).getByRole('button', { name: 'Confirm' }));
+    await vi.waitFor(() => expect(confirmMeal).toHaveBeenCalledTimes(1));
+    expect(confirmMeal.mock.calls[0]![0]).toMatchObject({ mealCategory: 'lunch' });
+    expect(confirmMeal.mock.calls[0]![0].items).toHaveLength(3);
   });
 });
