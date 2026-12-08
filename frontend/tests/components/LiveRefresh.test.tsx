@@ -1,5 +1,5 @@
-import { saveFoodFrom } from '../../src/test/meals';
-import { describe, expect, it } from 'vitest';
+import { item, saveFoodFrom } from '../../src/test/meals';
+import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Services } from '../../src/app/services';
@@ -7,6 +7,7 @@ import { createChanges } from '../../src/data/changes';
 import type { NewEntry } from '../../src/data/repositories';
 import { toDayKey } from '../../src/domain/days';
 import { QuickPicks } from '../../src/features/add-food/QuickPicks';
+import { RecentMeals } from '../../src/features/add-food/RecentMeals';
 import { GoalSettings } from '../../src/features/goal/GoalSettings';
 import { RecentFoods } from '../../src/features/recent/RecentFoods';
 import { TodayScreen } from '../../src/features/today/TodayScreen';
@@ -93,6 +94,32 @@ describe('changes from another device', () => {
     await act(async () => changes.emit(new Set(['goal'])));
 
     expect(field).toHaveValue(12);
+  });
+
+  // Feature 009 T049 (contracts §8): a meal deleted on another device leaves recent meals here too.
+  it('reach the recent meals, so a deleted meal leaves them', async () => {
+    const { changes, services } = await setup();
+    const meal = await services.entries.create({
+      ...entry('Rice, Beans'),
+      items: [item('Rice'), item('Beans')],
+    });
+    await renderWithServices(
+      <RecentMeals
+        refreshKey={0}
+        disabled={false}
+        onPick={() => undefined}
+        onMore={() => undefined}
+      />,
+      services,
+    );
+    expect(await screen.findByRole('button', { name: /rice, beans/i })).toBeInTheDocument();
+
+    await services.entries.delete(meal.id);
+    await act(async () => changes.emit(new Set(['entry'])));
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: /rice, beans/i })).toBeNull(),
+    );
   });
 
   it('ignore changes the screen does not show', async () => {

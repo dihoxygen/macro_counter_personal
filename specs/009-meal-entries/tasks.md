@@ -218,39 +218,39 @@ has the same foods and totals, it is on today, and the original is unchanged (qu
 
 ### Tests for User Story 2 (write first, see them fail)
 
-- [ ] T045 [P] [US2] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts`:
+- [X] T045 [P] [US2] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts`:
   - `mealSignature`: normalized meal name, then each item's normalized name (`trim().toLowerCase()`, as in `normalize.json`), amount and unit, in order. Different amounts or orders give different signatures.
   - `reAddMeal(source, edits, now)` with no edits copies the name and items, keeping each item's `source` and `savedFoodId`. It sets `dayKey = toDayKey(now)`, `loggedAt = now`, and `mealCategory` to the pick or `categoryForTime(now)`.
   - The result shares no object references with the source.
-- [ ] T046 [P] [US2] Repository tests in `frontend/tests/unit/data/entryRepository.test.ts` for `listRecentMeals(limit)`:
+- [X] T046 [P] [US2] Repository tests in `frontend/tests/unit/data/entryRepository.test.ts` for `listRecentMeals(limit)`:
   - Newest first by day, then by `loggedAt`.
   - Only entries with ≥ 2 items, one per signature (the newest copy).
   - Deleted entries are absent.
   - Limits 5 and 50 are respected, and the scan stops after 365 days.
-- [ ] T047 [P] [US2] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (contracts/ui-meals.md §5, §6):
+- [X] T047 [P] [US2] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (contracts/ui-meals.md §5, §6):
   - The `recent-meals` row shows ≤ 5 chips with name, kcal and protein, and is hidden when there are none.
   - Tapping a chip opens the re-add sheet with Meal pre-filled from the `meal` prop it is given (the time-based
     category until US5 wires in the composer's selection, T085), plus the foods and total.
   - `readd-log` calls `confirmMeal` once and closes the sheet. Cancel logs nothing.
   - While an estimate card is open, the chips are unavailable with "Confirm or discard the estimate first".
   - `recent-meals-more` opens Recent.
-- [ ] T048 [P] [US2] Component test in `frontend/tests/components/RecentFoods.test.tsx` (§7): Recent shows a Meals list (≤ 50) above Foods, and picking a meal opens the re-add sheet
-- [ ] T049 [P] [US2] Component test in `frontend/tests/components/LiveRefresh.test.tsx` (§8): a pulled change that deletes a meal removes it from recent meals without a reload
-- [ ] T050 [P] [US2] E2E in `frontend/tests/e2e/meals.spec.ts`:
+- [X] T048 [P] [US2] Component test in `frontend/tests/components/RecentFoods.test.tsx` (§7): Recent shows a Meals list (≤ 50) above Foods, and picking a meal opens the re-add sheet
+- [X] T049 [P] [US2] Component test in `frontend/tests/components/LiveRefresh.test.tsx` (§8): a pulled change that deletes a meal removes it from recent meals without a reload
+- [X] T050 [P] [US2] E2E in `frontend/tests/e2e/meals.spec.ts`:
   - (a) Log a 3-food meal, advance the clock one day, then tap its chip and Log. The test counts **2 interactions**. Today has a copy with equal foods and totals, yesterday is unchanged, and no `/api/estimates` request is made.
   - (b) With `context.setOffline(true)`, re-add a meal. It logs instantly and shows as unsynced, then syncs when back online.
-- [ ] T051 [P] [US2] E2E in `frontend/tests/e2e/auth/sync-two-devices.spec.ts` (two contexts, one account):
+- [X] T051 [P] [US2] E2E in `frontend/tests/e2e/auth/sync-two-devices.spec.ts` (two contexts, one account):
   - Recent meals match on both.
   - Re-adding on A shows the whole meal on B within 10 s.
   - Deleting a meal on A removes it from B's recent meals.
 
 ### Implementation for User Story 2
 
-- [ ] T052 [US2] Add `mealSignature` and `reAddMeal` to `frontend/src/domain/mealEntry.ts`. Scale changed amounts with the existing `scaleMacros` from `domain/nutrition/scale.ts`, and keep each item's `source`, as `RelogForm` does. Makes T045 pass
-- [ ] T053 [US2] Add `listRecentMeals(limit)` to `frontend/src/data/entryRepository.ts` (walk the `dayKey` index newest first, bounded to 365 days) and to the `EntryRepository` interface in `repositories.ts`. Makes T046 pass
-- [ ] T054 [US2] Create `frontend/src/features/add-food/RecentMeals.tsx` (chip row) and `frontend/src/features/add-food/ReAddSheet.tsx` (Meal field, foods with amounts, total, Log/Cancel). Wire them into `Composer.tsx` next to `QuickPicks`, blocked while an estimate card is open. Subscribe to data changes for live refresh. Makes T047 and T049 pass
-- [ ] T055 [US2] Add the Meals list to `frontend/src/features/recent/RecentFoods.tsx`, opening `ReAddSheet`. Makes T048 pass
-- [ ] T056 [US2] Run T050 and T051 and fix any gaps
+- [X] T052 [US2] Add `mealSignature` and `reAddMeal` to `frontend/src/domain/mealEntry.ts`. Scale changed amounts with the existing `scaleMacros` from `domain/nutrition/scale.ts`, and keep each item's `source`, as `RelogForm` does. Makes T045 pass
+- [X] T053 [US2] Add `listRecentMeals(limit)` to `frontend/src/data/entryRepository.ts` (walk the `dayKey` index newest first, bounded to 365 days) and to the `EntryRepository` interface in `repositories.ts`. Makes T046 pass (as built: `listRecentMeals(today, limit)`, so the 365 days count back from today, as `listQuickPicks` does)
+- [X] T054 [US2] Create `frontend/src/features/add-food/RecentMeals.tsx` (chip row) and `frontend/src/features/add-food/ReAddSheet.tsx` (Meal field, foods with amounts, total, Log/Cancel). Wire them into `Composer.tsx` next to `QuickPicks`, blocked while an estimate card is open. Subscribe to data changes for live refresh. Makes T047 and T049 pass
+- [X] T055 [US2] Add the Meals list to `frontend/src/features/recent/RecentFoods.tsx`, opening `ReAddSheet`. Makes T048 pass
+- [X] T056 [US2] Run T050 and T051 and fix any gaps
 
 **Checkpoint**: US1 and US2 both work. The owner's example flow (log a meal, re-add it the next day) is complete.
 
@@ -339,7 +339,7 @@ edit a logged meal and check the day totals (quickstart V3).
 - [ ] T057 [P] [US3] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts`:
   - `reAddMeal` with edits: a removed item is gone. A changed amount scales that item's macros in proportion via `scaleMacros` (e.g. 1 serving → 0.5 halves every macro) and keeps its `source`. Removing every item throws.
   - Meal edit helpers `editMealItem` / `addMealItem` / `removeMealItem` reuse `assertMacros` and `assertNonNegative`, flag plausibility like review, refuse a 31st item, and report `'would-empty'` instead of removing the last item.
-- [ ] T058 [P] [US3] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (re-add sheet): Remove and amount fields update the total live, Log is unavailable with an empty list, and the logged entry has only the confirmed foods
+- [X] T058 [P] [US3] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (re-add sheet): Remove and amount fields update the total live, Log is unavailable with an empty list, and the logged entry has only the confirmed foods
 - [ ] T059 [P] [US3] Component tests in `frontend/tests/components/EntryEditor.test.tsx` (§4):
   - Edit, add (`meal-add-food`) and remove foods, with the total updating live.
   - Changing the amount scales the macros.
@@ -353,7 +353,7 @@ edit a logged meal and check the day totals (quickstart V3).
 ### Implementation for User Story 3
 
 - [ ] T061 [US3] Add re-add edits to `reAddMeal`, and add `editMealItem`, `addMealItem` and `removeMealItem` to `frontend/src/domain/mealEntry.ts`. Makes T057 pass
-- [ ] T062 [US3] Add the remove and amount controls to `frontend/src/features/add-food/ReAddSheet.tsx`. Makes T058 pass
+- [X] T062 [US3] Add the remove and amount controls to `frontend/src/features/add-food/ReAddSheet.tsx`. Makes T058 pass
 - [ ] T063 [US3] Turn `frontend/src/features/today/EntryEditor.tsx` into the meal editor (§4): food rows with edit and remove, an inline add row, a live total, warning acceptance, the delete-last prompt, and the 30-food cap. Update `EntryHistory.tsx` to show each state's foods. Makes T059 pass
 - [ ] T064 [US3] Run T060 and fix any gaps
 

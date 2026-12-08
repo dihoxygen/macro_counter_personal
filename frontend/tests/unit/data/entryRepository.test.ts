@@ -128,3 +128,70 @@ describe('IdbEntryRepository.delete', () => {
     expect(await repo.listByDay(banana.dayKey)).toEqual([]);
   });
 });
+
+// Feature 009 T046 (research R6): recent meals come from the synced entries themselves.
+describe('IdbEntryRepository.listRecentMeals', () => {
+  const today = '2026-12-08';
+  const meal = (
+    name: string,
+    dayKey: string,
+    hour: number,
+    foods = ['Chips', 'Dip'],
+  ): NewEntry => ({
+    ...banana,
+    name,
+    dayKey,
+    loggedAt: `${dayKey}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+    items: foods.map((f) => item(f)),
+  });
+  const names = (list: { name: string }[]) => list.map((e) => e.name);
+
+  it('lists meals newest first by day, then by time, and leaves out one-food entries', async () => {
+    await repo.create(meal('Old', '2026-12-01', 12));
+    await repo.create(meal('Late', '2026-12-07', 20));
+    await repo.create(meal('Early', '2026-12-07', 8));
+    await repo.create(banana);
+    await repo.create({ ...meal('Single', today, 9), items: [item('Apple')] });
+
+    expect(names(await repo.listRecentMeals(today, 5))).toEqual(['Late', 'Early', 'Old']);
+  });
+
+  it('keeps only the newest copy of the same meal', async () => {
+    const older = await repo.create(meal('Lunch', '2026-12-05', 12));
+    const newer = await repo.create(meal('Lunch', '2026-12-07', 12));
+    const other = await repo.create(meal('Lunch', '2026-12-06', 12, ['Chips', 'Salsa']));
+
+    const ids = (await repo.listRecentMeals(today, 5)).map((e) => e.id);
+    expect(ids).toEqual([newer.id, other.id]);
+    expect(ids).not.toContain(older.id);
+  });
+
+  it('drops a deleted meal', async () => {
+    const gone = await repo.create(meal('Gone', '2026-12-07', 12));
+    await repo.create(meal('Kept', '2026-12-06', 12));
+    await repo.delete(gone.id);
+
+    expect(names(await repo.listRecentMeals(today, 5))).toEqual(['Kept']);
+  });
+
+  it('respects the limit', async () => {
+    for (let day = 1; day <= 9; day++)
+      await repo.create(meal(`Meal ${day}`, `2026-12-0${day}`, 12));
+
+    expect(names(await repo.listRecentMeals(today, 5))).toEqual([
+      'Meal 9',
+      'Meal 8',
+      'Meal 7',
+      'Meal 6',
+      'Meal 5',
+    ]);
+    expect(await repo.listRecentMeals(today, 50)).toHaveLength(9);
+  });
+
+  it('looks back no further than 365 days', async () => {
+    await repo.create(meal('A year ago', '2025-12-08', 12));
+    await repo.create(meal('Too old', '2025-12-07', 12));
+
+    expect(names(await repo.listRecentMeals(today, 50))).toEqual(['A year ago']);
+  });
+});

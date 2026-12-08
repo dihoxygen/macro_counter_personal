@@ -24,6 +24,11 @@ export interface EntryRepository {
   listAll(): Promise<LogEntry[]>;
   /** Inclusive at both ends. */
   listByDayRange(from: DayKey, to: DayKey): Promise<LogEntry[]>;
+  /**
+   * Feature 009 (research R6): entries of 2 or more foods, newest first, one per distinct meal (the newest copy),
+   * from the 365 days up to `today`, at most `limit`.
+   */
+  listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]>;
   update(id: string, patch: EntryPatch): Promise<LogEntry>;
   delete(id: string): Promise<void>;
 }

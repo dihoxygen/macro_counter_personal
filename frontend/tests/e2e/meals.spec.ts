@@ -98,3 +98,81 @@ test.describe('One meal per logging action (User Story 1)', () => {
     await expect(total(page, 'Calories')).toContainText('250 kcal');
   });
 });
+
+// Feature 009 User Story 2 (T050): re-add a recent meal as a new entry, in 2 interactions, with no AI request.
+test.describe('Re-add a recent meal (User Story 2)', () => {
+  const food = (name: string, kcal: number, proteinG: number) => ({
+    name,
+    portion: { amount: 100, unit: 'g' },
+    portionDescription: '',
+    macros: { kcal, proteinG, carbsG: 10, fatG: 5 },
+    flags: [] as string[],
+  });
+  const lunchEstimate = estimate(
+    food('Chips', 150, 2),
+    food('Dip', 60, 1),
+    food('Ham sandwich', 330, 9),
+  );
+  const recentMeals = (page: Page) => composer(page).getByRole('group', { name: 'Recent meals' });
+
+  /** Logs the 3-food lunch through the composer and counts every estimate request from then on. */
+  async function logLunch(page: Page) {
+    const estimateRequests: string[] = [];
+    await mockApi(page, {
+      text: (route) => {
+        estimateRequests.push(route.request().url());
+        return route.fulfill({ json: lunchEstimate });
+      },
+    });
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/estimates/photo'))
+        estimateRequests.push(request.url());
+    });
+    await page.goto('/');
+    await describeFood(page, 'chips, dip and a ham sandwich');
+    await page.getByRole('button', { name: 'Confirm' }).click();
+    await expect(entries(page).getByRole('button')).toHaveCount(1);
+    return estimateRequests;
+  }
+
+  test('(a) the next day, a chip and Log add a copy; yesterday is unchanged', async ({ page }) => {
+    await page.clock.install({ time: new Date(2026, 11, 7, 19, 0, 0) });
+    const estimateRequests = await logLunch(page);
+    expect(estimateRequests).toHaveLength(1);
+
+    await page.clock.fastForward('17:30:00'); // 12:30 the next day
+    await expect(total(page, 'Calories')).toContainText('0 kcal');
+
+    await recentMeals(page)
+      .getByRole('button', { name: /Chips, Dip, Ham sandwich/ })
+      .click(); // 1
+    await page.getByRole('button', { name: 'Log', exact: true }).click(); // 2
+
+    const rows = entries(page).getByRole('button');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Chips, Dip, Ham sandwich');
+    await expect(rows.first()).toContainText('3 foods');
+    await expect(total(page, 'Calories')).toContainText('540 kcal');
+    await expect(page.getByRole('heading', { name: /lunch/i })).toContainText('540');
+    expect(estimateRequests).toHaveLength(1); // no new AI request
+
+    await page.getByRole('button', { name: /previous days/i }).click();
+    await expect(entries(page).getByRole('button')).toHaveCount(1);
+    await expect(entries(page).getByRole('button').first()).toContainText('540 kcal');
+    await expect(page.getByRole('heading', { name: /dinner/i })).toContainText('540');
+  });
+
+  // Syncing it afterwards needs a real backend: sync-two-devices.spec.ts (T051) covers that part.
+  test('(b) offline, a re-add logs at once', async ({ page, context }) => {
+    await logLunch(page);
+    await context.setOffline(true);
+
+    await recentMeals(page)
+      .getByRole('button', { name: /Chips, Dip, Ham sandwich/ })
+      .click();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
+
+    await expect(entries(page).getByRole('button')).toHaveCount(2);
+    await expect(total(page, 'Calories')).toContainText('1080 kcal');
+  });
+});

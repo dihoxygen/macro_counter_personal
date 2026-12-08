@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
-import type { SavedFood } from '../../data/records';
+import type { LogEntry, SavedFood } from '../../data/records';
+import { categoryForTime } from '../../domain/meals';
 import { reviewTotal, type ReviewState } from '../../domain/review';
 import type { Macros } from '../../domain/types';
 import type { Estimate } from '../../api/estimates';
@@ -9,6 +10,8 @@ import { DescribeInput } from './DescribeInput';
 import { ManualEntryForm } from './ManualEntryForm';
 import { PhotoInput } from './PhotoInput';
 import { QuickPicks } from './QuickPicks';
+import { ReAddSheet } from './ReAddSheet';
+import { RecentMeals } from './RecentMeals';
 import { ReviewEstimate } from './ReviewEstimate';
 import { useEstimateFlow } from './useEstimateFlow';
 
@@ -52,6 +55,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
   const [describeDraft, setDescribeDraft] = useState('');
   const [manualKey, setManualKey] = useState(0);
   const [relog, setRelog] = useState<SavedFood | null>(null);
+  const [reAdd, setReAdd] = useState<LogEntry | null>(null);
   // Repeats the last lookup for Retry: the same text, or the same (already re-encoded) photo and note.
   const lastRequest = useRef<(signal: AbortSignal) => Promise<Estimate>>(null);
   const focusInputNext = useRef(false);
@@ -62,8 +66,9 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
   const keepInView = () => composerRef.current?.scrollIntoView({ block: 'nearest' });
   const flow = useEstimateFlow(() => undefined);
   const { phase } = flow;
-  // One thing in the card area at a time: an estimate loading or under review, or a re-log (FR-005).
-  const busy = phase.kind === 'loading' || phase.kind === 'review' || relog !== null;
+  // One thing in the card area at a time: an estimate loading or under review, a re-log or a re-add (FR-005).
+  const estimating = phase.kind === 'loading' || phase.kind === 'review';
+  const busy = estimating || relog !== null || reAdd !== null;
 
   // AI lookup can be unavailable (not configured) or blocked (offline); manual entry always works (FR-010).
   useEffect(() => {
@@ -80,7 +85,9 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
   }, [services, offline]);
 
   useEffect(() => {
-    onPendingChange(phase.kind === 'review' ? pendingOf(reviewTotal(phase.state)) : NOTHING_PENDING);
+    onPendingChange(
+      phase.kind === 'review' ? pendingOf(reviewTotal(phase.state)) : NOTHING_PENDING,
+    );
   }, [phase, onPendingChange]);
 
   // Move focus to a card when it opens, and back to the field once it is confirmed (research R7). A layout
@@ -128,6 +135,16 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
 
   const relogged = () => {
     setRelog(null);
+    onLogged();
+  };
+
+  const pickMeal = (meal: LogEntry) => {
+    flow.reset(); // like a quick pick, it replaces an error or "couldn't identify" message
+    setReAdd(meal);
+  };
+
+  const reAdded = () => {
+    setReAdd(null);
     onLogged();
   };
 
@@ -198,6 +215,15 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
             backLabel="Cancel"
           />
         )}
+        {reAdd && (
+          <ReAddSheet
+            key={reAdd.id}
+            meal={reAdd}
+            mealCategory={categoryForTime(services.now())}
+            onLogged={reAdded}
+            onCancel={() => setReAdd(null)}
+          />
+        )}
         {phase.kind === 'error' && (
           <div className="stack">
             <p role="alert" className="error">
@@ -208,6 +234,13 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
         )}
       </div>
 
+      <RecentMeals
+        refreshKey={refreshKey}
+        disabled={busy}
+        blockedReason={estimating ? 'Confirm or discard the estimate first' : undefined}
+        onPick={pickMeal}
+        onMore={onMoreRecent}
+      />
       <QuickPicks refreshKey={refreshKey} disabled={busy} onPick={pick} onMore={onMoreRecent} />
 
       {!aiAvailable && (

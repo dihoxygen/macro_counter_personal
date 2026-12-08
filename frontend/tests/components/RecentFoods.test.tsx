@@ -1,4 +1,4 @@
-import { saveFoodFrom, withFood } from '../../src/test/meals';
+import { item, saveFoodFrom, withFood } from '../../src/test/meals';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -154,5 +154,45 @@ describe('RecentFoods', () => {
   it('shows an empty state when nothing has been saved', async () => {
     await renderWithServices(<RecentFoods onLogged={vi.fn()} />);
     expect(await screen.findByText(/no saved foods yet/i)).toBeInTheDocument();
+  });
+});
+
+// Feature 009 T048 (contracts §7): Recent lists meals above foods, and a meal opens the re-add sheet.
+describe('RecentFoods meals list', () => {
+  const now = new Date(2026, 11, 8, 12, 30);
+  const meal = (name: string, day: string): NewEntry => ({
+    dayKey: day,
+    loggedAt: `${day}T12:00:00.000Z`,
+    name,
+    mealCategory: 'lunch',
+    items: [item('Rice', { kcal: 200 }), item('Beans', { kcal: 120, proteinG: 8 })],
+  });
+
+  it('lists meals above foods and opens the re-add sheet for one', async () => {
+    const user = userEvent.setup();
+    const services = await createTestServices({ now: () => now });
+    await services.entries.create(meal('Burrito bowl', '2026-12-07'));
+    await saveFoodFrom(services.savedFoods, food('Oatmeal', '2026-12-06T07:00:00.000Z'));
+    await renderWithServices(<RecentFoods onLogged={vi.fn()} />, services);
+
+    const meals = await screen.findByRole('list', { name: 'Recent meals' });
+    const lists = screen.getAllByRole('list').map((l) => l.getAttribute('aria-label'));
+    expect(lists).toEqual(['Recent meals', 'Recent foods']);
+    expect(within(meals).getByRole('button')).toHaveTextContent(/Burrito bowl.*320 kcal.*2 foods/);
+
+    await user.click(within(meals).getByRole('button'));
+    expect(screen.getByRole('region', { name: 'Re-add Burrito bowl' })).toBeInTheDocument();
+  });
+
+  it('shows at most 50 meals', async () => {
+    const services = await createTestServices({ now: () => now });
+    for (let i = 0; i < 52; i++) {
+      const day = new Date(2026, 11, 7 - i);
+      await services.entries.create(meal(`Meal ${i}`, toDayKey(day)));
+    }
+    await renderWithServices(<RecentFoods onLogged={vi.fn()} />, services);
+
+    const meals = await screen.findByRole('list', { name: 'Recent meals' });
+    expect(within(meals).getAllByRole('listitem')).toHaveLength(50);
   });
 });
