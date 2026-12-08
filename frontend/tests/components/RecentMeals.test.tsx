@@ -135,6 +135,20 @@ describe('Recent meals on Today', () => {
   });
 });
 
+// Feature 009 T066: a renamed meal keeps its name when re-added, even with a food left out.
+describe('Re-adding a renamed meal (US4)', () => {
+  it('carries the name across', async () => {
+    const { user, services } = await setup([lunch('Pub lunch')]);
+    await user.click(chips()[0]!);
+    await user.click(within(sheet()).getByRole('button', { name: 'Remove Dip' }));
+    expect(within(sheet()).getByRole('heading')).toHaveTextContent('Pub lunch');
+    await user.click(within(sheet()).getByRole('button', { name: 'Log' }));
+
+    await vi.waitFor(async () => expect(await todayEntries(services)).toHaveLength(1));
+    expect((await todayEntries(services))[0]!.name).toBe('Pub lunch');
+  });
+});
+
 describe('Adjusting before re-adding (US3)', () => {
   it('removing a food and changing an amount update the total, and only those foods are logged', async () => {
     const { user, services } = await setup([lunch()]);

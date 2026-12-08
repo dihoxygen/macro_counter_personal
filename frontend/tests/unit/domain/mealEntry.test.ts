@@ -6,6 +6,16 @@ import {
   emptyManualMeal,
   mealSignature,
   reAddMeal,
+  acceptMealItem,
+  addMealItem,
+  canSaveMeal,
+  editMealItem,
+  mealItemsOf,
+  nameAfterItemChange,
+  removeMealItem,
+  setMealEditName,
+  startMealEdit,
+  type MealEdit,
   removeManualFood,
   toManualMealEntry,
   type ManualFood,
@@ -244,5 +254,131 @@ describe('reAddMeal', () => {
     const copy = reAddMeal(zero, { amounts: { 0: 250 } }, now);
     expect(copy.items[0]!.quantity.amount).toBe(250);
     expect(copy.items[0]!.macros).toEqual(zero.items[0]!.macros);
+  });
+});
+
+// Feature 009 T065 (research R5): a default name follows the foods; a name the user gave stays.
+describe('nameAfterItemChange', () => {
+  const before = [item('Chips'), item('Dip')];
+  const after = [item('Chips'), item('Salsa')];
+
+  it('follows the foods while the name is the default', () => {
+    expect(nameAfterItemChange('Chips, Dip', before, after)).toBe('Chips, Salsa');
+  });
+
+  it('keeps a name the user gave', () => {
+    expect(nameAfterItemChange('Party plate', before, after)).toBe('Party plate');
+  });
+});
+
+// Feature 009 T057 (contracts §4): editing a logged meal food by food.
+describe('meal edit helpers', () => {
+  const sandwich = item(
+    'Ham sandwich',
+    { kcal: 330, proteinG: 9, carbsG: 40, fatG: 13 },
+    { source: 'ai', savedFoodId: 'f3', quantity: { amount: 1, unit: 'serving' } },
+  );
+  const start = () =>
+    startMealEdit({ name: 'Chips, Ham sandwich', items: [item('Chips', { kcal: 150 }), sandwich] });
+  const notEmpty = (result: MealEdit | 'would-empty'): MealEdit => {
+    if (result === 'would-empty') throw new Error('unexpected would-empty');
+    return result;
+  };
+
+  it('starts with no warnings, and gives back the items as they were', () => {
+    const edit = start();
+    expect(canSaveMeal(edit)).toBe(true);
+    expect(mealItemsOf(edit)).toEqual([item('Chips', { kcal: 150 }), sandwich]);
+  });
+
+  it('a new amount scales the macros, and an AI food becomes ai-edited', () => {
+    const edit = editMealItem(start(), 1, { amount: 0.5 });
+    expect(mealItemsOf(edit)[1]).toEqual({
+      ...sandwich,
+      quantity: { amount: 0.5, unit: 'serving' },
+      macros: { kcal: 165, proteinG: 4.5, carbsG: 20, fatG: 6.5 },
+      source: 'ai-edited',
+    });
+  });
+
+  it('typed macros are taken as they are', () => {
+    const macros = { kcal: 300, proteinG: 10, carbsG: 35, fatG: 12 };
+    const edit = editMealItem(start(), 1, { amount: 2, macros });
+    expect(mealItemsOf(edit)[1]).toMatchObject({ quantity: { amount: 2 }, macros });
+  });
+
+  it('a food with no amount keeps its macros when given one', () => {
+    const edit = startMealEdit({
+      name: 'Water, Ice',
+      items: [item('Water', { kcal: 0 }, { quantity: { amount: 0, unit: 'ml' } }), item('Ice')],
+    });
+    expect(mealItemsOf(editMealItem(edit, 0, { amount: 250 }))[0]!.quantity.amount).toBe(250);
+  });
+
+  it('a renamed food renames a default-named meal, and a manual food stays manual', () => {
+    const edit = editMealItem(start(), 0, { name: 'Crisps' });
+    expect(edit.name).toBe('Crisps, Ham sandwich');
+    expect(mealItemsOf(edit)[0]!.source).toBe('manual');
+  });
+
+  it('flags implausible values, which must be accepted before saving', () => {
+    const edit = editMealItem(start(), 0, {
+      macros: { kcal: 900, proteinG: 1, carbsG: 1, fatG: 1 },
+    });
+    expect(edit.items[0]!.flags).toEqual(['calorie_macro_mismatch']);
+    expect(canSaveMeal(edit)).toBe(false);
+    expect(canSaveMeal(acceptMealItem(edit, 0))).toBe(true);
+  });
+
+  it('rejects invalid values and a bad index', () => {
+    const nan = { kcal: Number.NaN, proteinG: 0, carbsG: 0, fatG: 0 };
+    expect(() => editMealItem(start(), 0, { amount: -1 })).toThrow(RangeError);
+    expect(() => editMealItem(start(), 0, { name: '  ' })).toThrow(RangeError);
+    expect(() => editMealItem(start(), 0, { macros: nan })).toThrow(RangeError);
+    expect(() => editMealItem(start(), 5, { amount: 1 })).toThrow(RangeError);
+    expect(() => acceptMealItem(start(), 5)).toThrow(RangeError);
+  });
+
+  it('adds a manual food at the end, flagged like any other', () => {
+    const edit = addMealItem(start(), {
+      name: 'Apple',
+      quantity: { amount: 150, unit: 'g' },
+      macros: { kcal: 78, proteinG: 0.4, carbsG: 21, fatG: 0.3 },
+    });
+    expect(mealItemsOf(edit)[2]).toMatchObject({
+      name: 'Apple',
+      source: 'manual',
+      savedFoodId: null,
+    });
+    expect(edit.name).toBe('Chips, Ham sandwich, Apple');
+    expect(edit.items[2]!.flags).toEqual([]);
+    expect(() => addMealItem(start(), food(' '))).toThrow(RangeError);
+  });
+
+  it('refuses a 31st food', () => {
+    const full = startMealEdit({
+      name: 'Big',
+      items: Array.from({ length: 30 }, (_, i) => item(`F${i}`)),
+    });
+    expect(() => addMealItem(full, food('One more'))).toThrow(RangeError);
+  });
+
+  it("removes a food, but reports 'would-empty' for the last one", () => {
+    const edit = notEmpty(removeMealItem(start(), 0));
+    expect(edit.name).toBe('Ham sandwich');
+    expect(removeMealItem(edit, 0)).toBe('would-empty');
+    expect(() => removeMealItem(edit, 3)).toThrow(RangeError);
+  });
+
+  it('keeps a name the user gave through every change', () => {
+    let edit = startMealEdit({ name: 'Pub lunch', items: [item('Chips'), sandwich] });
+    edit = editMealItem(edit, 0, { name: 'Crisps' });
+    edit = addMealItem(edit, food('Pickle'));
+    edit = notEmpty(removeMealItem(edit, 1));
+    expect(edit.name).toBe('Pub lunch');
+  });
+
+  it('setMealEditName sets the name as typed', () => {
+    expect(setMealEditName(start(), 'Lunch box').name).toBe('Lunch box');
   });
 });

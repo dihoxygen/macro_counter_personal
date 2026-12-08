@@ -1,6 +1,8 @@
+import type { Flag } from '../api/estimates';
 import type { NewEntry } from '../data/repositories';
 import { toDayKey } from './days';
 import { categoryForTime } from './meals';
+import { flagsFor } from './nutrition/plausibility';
 import { scaleMacros } from './nutrition/scale';
 import { assertMacros, assertNonNegative } from './nutrition/validate';
 import {
@@ -147,12 +149,139 @@ export function reAddMeal(
     return [amount === undefined ? copyItem(item) : withAmount(item, amount)];
   });
   if (items.length === 0) throw new RangeError('A meal has at least one food');
-  const named = source.name !== defaultMealName(source.items);
   return {
-    name: named ? source.name : defaultMealName(items),
+    name: nameAfterItemChange(source.name, source.items, items),
     items,
     dayKey: toDayKey(now),
     loggedAt: now.toISOString(),
     mealCategory: edits.mealCategory ?? categoryForTime(now),
   };
+}
+
+/**
+ * A meal's name after its foods change (research R5): the default name follows the foods; a name the user gave is
+ * kept.
+ */
+export function nameAfterItemChange(
+  name: string,
+  previous: readonly { name: string }[],
+  next: readonly { name: string }[],
+): string {
+  return name === defaultMealName(previous) ? defaultMealName(next) : name;
+}
+
+/** A logged meal's food while the meal editor is open, with its warnings (contracts §4). */
+export interface MealEditItem extends MealItem {
+  flags: Flag[];
+  /** True once the user accepted this food's warnings (constitution VI). */
+  accepted: boolean;
+}
+
+export interface MealEdit {
+  name: string;
+  items: readonly MealEditItem[];
+}
+
+export interface MealItemPatch {
+  name?: string;
+  /** A new amount, in the food's unit. Its macros scale with it unless `macros` is given too. */
+  amount?: number;
+  macros?: Macros;
+}
+
+/** The meal editor's state for a logged meal. Its values were confirmed when logged: no warnings to start. */
+export function startMealEdit(meal: { name: string; items: readonly MealItem[] }): MealEdit {
+  return {
+    name: meal.name,
+    items: meal.items.map((item) => ({ ...copyItem(item), flags: [], accepted: true })),
+  };
+}
+
+export function setMealEditName(edit: MealEdit, name: string): MealEdit {
+  return { ...edit, name };
+}
+
+function editItemAt(edit: MealEdit, index: number): MealEditItem {
+  const item = edit.items[index];
+  if (!item) throw new RangeError(`no food at index ${index}`);
+  return item;
+}
+
+function withItems(edit: MealEdit, items: readonly MealEditItem[]): MealEdit {
+  return { name: nameAfterItemChange(edit.name, edit.items, items), items };
+}
+
+/** Applies a value edit, re-checks the warnings and asks for fresh acceptance, as review does. */
+export function editMealItem(edit: MealEdit, index: number, patch: MealItemPatch): MealEdit {
+  const current = editItemAt(edit, index);
+  const name = patch.name === undefined ? current.name : patch.name.trim();
+  if (name === '') throw new RangeError('name is required');
+  const scaled = patch.amount === undefined ? current : withAmount(current, patch.amount);
+  const macros = patch.macros ?? scaled.macros;
+  assertMacros(macros);
+  const valuesChanged = patch.amount !== undefined || patch.macros !== undefined;
+  const next: MealEditItem = {
+    ...scaled,
+    name,
+    macros: { ...macros },
+    source: valuesChanged && current.source === 'ai' ? 'ai-edited' : current.source,
+    flags: flagsFor(scaled.quantity, macros),
+    accepted: false,
+  };
+  return withItems(
+    edit,
+    edit.items.map((item, i) => (i === index ? next : item)),
+  );
+}
+
+/** Adds a food entered by hand to the end of the meal (FR-008), up to 30 foods. */
+export function addMealItem(edit: MealEdit, food: ManualFood): MealEdit {
+  if (edit.items.length >= MAX_MEAL_ITEMS) throw new RangeError(TOO_MANY_FOODS);
+  const added = checked(food);
+  return withItems(edit, [
+    ...edit.items,
+    {
+      ...added,
+      quantity: { ...added.quantity },
+      macros: { ...added.macros },
+      source: 'manual',
+      savedFoodId: null,
+      flags: flagsFor(added.quantity, added.macros),
+      accepted: false,
+    },
+  ]);
+}
+
+/** Removes a food. The last one is not removed: the editor asks to delete the whole entry instead. */
+export function removeMealItem(edit: MealEdit, index: number): MealEdit | 'would-empty' {
+  editItemAt(edit, index);
+  if (edit.items.length === 1) return 'would-empty';
+  return withItems(
+    edit,
+    edit.items.filter((_, i) => i !== index),
+  );
+}
+
+export function acceptMealItem(edit: MealEdit, index: number): MealEdit {
+  const item = editItemAt(edit, index);
+  return {
+    ...edit,
+    items: edit.items.map((existing, i) => (i === index ? { ...item, accepted: true } : existing)),
+  };
+}
+
+/** False while any food has warnings the user has not accepted. */
+export function canSaveMeal(edit: MealEdit): boolean {
+  return edit.items.every((item) => item.flags.length === 0 || item.accepted);
+}
+
+/** The foods to save, without the editor's warning state. */
+export function mealItemsOf(edit: MealEdit): MealItem[] {
+  return edit.items.map((item) => ({
+    name: item.name,
+    quantity: item.quantity,
+    macros: item.macros,
+    source: item.source,
+    savedFoodId: item.savedFoodId,
+  }));
 }

@@ -248,3 +248,224 @@ describe('Opening a meal', () => {
     expect(await services.entries.get(saved.id)).toBeUndefined();
   });
 });
+
+// Feature 009 T059 (contracts §4, FR-008, FR-009): a logged meal edited food by food.
+describe('Editing a meal food by food', () => {
+  const meal = (): NewEntry => ({
+    ...yogurt(),
+    name: 'Chips, Ham sandwich',
+    items: [
+      item('Chips', { kcal: 150, proteinG: 2, carbsG: 15, fatG: 9.5 }, { source: 'ai' }),
+      item(
+        'Ham sandwich',
+        { kcal: 330, proteinG: 9, carbsG: 40, fatG: 13 },
+        { source: 'ai', quantity: { amount: 1, unit: 'serving' } },
+      ),
+    ],
+  });
+  type User = ReturnType<typeof userEvent.setup>;
+  const food = (name: string) => screen.getByRole('group', { name });
+  const total = () => screen.getByRole('group', { name: 'Meal total' });
+  const save = (user: User) => user.click(screen.getByRole('button', { name: /^save$/i }));
+
+  async function addFood(user: User, name: string, kcal = '78') {
+    await user.click(screen.getByRole('button', { name: 'Add food' }));
+    const row = screen.getByRole('group', { name: 'New food' });
+    await user.type(within(row).getByLabelText('Food name'), name);
+    await user.type(within(row).getByLabelText('Amount'), '150');
+    await user.type(within(row).getByLabelText('Calories (kcal)'), kcal);
+    // All carbs, so the calories match and no warning needs accepting.
+    await user.type(within(row).getByLabelText('Carbs (g)'), String(Number(kcal) / 4));
+    await user.type(within(row).getByLabelText('Protein (g)'), '0');
+    await user.type(within(row).getByLabelText('Fat (g)'), '0');
+    await user.click(within(row).getByRole('button', { name: 'Add' }));
+  }
+
+  it('a new amount scales the macros, and the total follows', async () => {
+    const { user, services, saved, onChanged } = await setup(meal());
+    await user.click(
+      within(food('Ham sandwich')).getByRole('button', { name: 'Edit Ham sandwich' }),
+    );
+    const amount = within(food('Ham sandwich')).getByLabelText('Amount (serving)');
+    await user.clear(amount);
+    await user.type(amount, '0.5');
+    expect(within(food('Ham sandwich')).getByLabelText('Calories (kcal)')).toHaveValue(165);
+    await user.click(within(food('Ham sandwich')).getByRole('button', { name: 'Done' }));
+    expect(total()).toHaveTextContent('315 kcal');
+
+    await save(user);
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const updated = await services.entries.get(saved.id);
+    expect(updated!.items[1]).toMatchObject({
+      quantity: { amount: 0.5 },
+      macros: { kcal: 165, proteinG: 4.5 },
+      source: 'ai-edited',
+    });
+  });
+
+  it('adds and removes foods, and saves the meal as shown', async () => {
+    const { user, services, saved, onChanged } = await setup(meal());
+    await addFood(user, 'Apple');
+    expect(total()).toHaveTextContent('558 kcal');
+    expect(screen.getByRole('textbox', { name: 'Meal name' })).toHaveValue(
+      'Chips, Ham sandwich, Apple',
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove Chips' }));
+    expect(total()).toHaveTextContent('408 kcal');
+
+    await save(user);
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const updated = await services.entries.get(saved.id);
+    expect(updated!.name).toBe('Ham sandwich, Apple');
+    expect(updated!.items.map((i) => [i.name, i.source])).toEqual([
+      ['Ham sandwich', 'ai'],
+      ['Apple', 'manual'],
+    ]);
+  });
+
+  it('a warning must be accepted before Save', async () => {
+    const { user } = await setup(meal());
+    await user.click(screen.getByRole('button', { name: 'Edit Chips' }));
+    const kcal = within(food('Chips')).getByLabelText('Calories (kcal)');
+    await user.clear(kcal);
+    await user.type(kcal, '900');
+    await user.click(within(food('Chips')).getByRole('button', { name: 'Done' }));
+
+    expect(within(food('Chips')).getByText(/don’t match/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Yes, these values are right' }));
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
+  });
+
+  it('removing the last food asks to delete the entry; Keep changes nothing', async () => {
+    const { user, services, saved, onChanged } = await setup(meal());
+    await user.click(screen.getByRole('button', { name: 'Remove Chips' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Ham sandwich' }));
+
+    expect(screen.getByText('Delete this whole entry?')).toBeInTheDocument();
+    expect(food('Ham sandwich')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByText('Delete this whole entry?')).toBeNull();
+    expect(await services.entries.get(saved.id)).toEqual(saved);
+
+    await user.click(screen.getByRole('button', { name: 'Remove Ham sandwich' }));
+    await user.click(screen.getByRole('button', { name: 'Delete entry' }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(await services.entries.get(saved.id)).toBeUndefined();
+  });
+
+  it('changing Meal moves the whole meal', async () => {
+    const { user, services, saved, onChanged } = await setup(meal());
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Meal' }), 'Dinner');
+    await save(user);
+
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const updated = await services.entries.get(saved.id);
+    expect(updated).toMatchObject({ mealCategory: 'dinner', items: saved.items });
+  });
+
+  it('refuses a 31st food', async () => {
+    const big: NewEntry = {
+      ...meal(),
+      name: 'Tapas',
+      items: Array.from({ length: 30 }, (_, i) => item(`Dish ${i}`, { kcal: 10 })),
+    };
+    const { user } = await setup(big);
+    await addFood(user, 'One more');
+
+    expect(screen.getByText('A meal can hold up to 30 foods.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Foods in this meal' })).getAllByRole('listitem'),
+    ).toHaveLength(30);
+  });
+
+  it('a one-food entry can take a second food and become a meal', async () => {
+    const { user, services, saved, onChanged } = await setup();
+    await addFood(user, 'Granola', '200');
+    expect(total()).toHaveTextContent('300 kcal');
+    await save(user);
+
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const updated = await services.entries.get(saved.id);
+    expect(updated!.name).toBe('Greek yogurt, Granola');
+    expect(updated!.items).toHaveLength(2);
+  });
+
+  it("History shows each past state's foods", async () => {
+    const user = userEvent.setup();
+    const services = await createTestServices();
+    const saved = await services.entries.create(meal());
+    const updated = await services.entries.update(saved.id, {
+      name: 'Pub lunch',
+      items: [...saved.items, item('Pickle', { kcal: 5 })],
+    });
+    await renderWithServices(
+      <EntryEditor entry={updated} onClose={vi.fn()} onChanged={vi.fn()} />,
+      services,
+    );
+    await user.click(screen.getByRole('button', { name: 'History' }));
+
+    const versions = within(await screen.findByRole('list', { name: 'Versions' })).getAllByRole(
+      'listitem',
+    );
+    expect(versions[0]).toHaveTextContent(
+      /Pub lunch \(Lunch\): Chips 100 g, Ham sandwich 1 serving, Pickle 100 g; 485 kcal/,
+    );
+    expect(versions[1]).toHaveTextContent(
+      /Chips, Ham sandwich \(Lunch\): Chips 100 g, Ham sandwich 1 serving; 480 kcal/,
+    );
+  });
+});
+
+// Feature 009 T066 (contracts §4, research R5): naming a meal.
+describe('Naming a meal', () => {
+  const meal = (): NewEntry => ({
+    ...yogurt(),
+    name: 'Rice, Beans',
+    items: [item('Rice', { kcal: 200 }), item('Beans', { kcal: 120 })],
+  });
+
+  it('a renamed meal shows its new name in the day row and the recent meals chip', async () => {
+    const user = userEvent.setup();
+    const services = await createTestServices();
+    await services.entries.create(meal());
+    await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
+    const list = await screen.findByRole('list', { name: /entries/i });
+    await user.click(within(list).getByRole('button', { name: /Rice, Beans/ }));
+
+    const name = screen.getByRole('textbox', { name: 'Meal name' });
+    await user.clear(name);
+    await user.type(name, '  Burrito bowl  ');
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(await within(list).findByRole('button', { name: /Burrito bowl/ })).toBeInTheDocument();
+    const chips = await screen.findByRole('group', { name: 'Recent meals' });
+    expect(await within(chips).findByRole('button', { name: /Burrito bowl/ })).toBeInTheDocument();
+  });
+
+  it('a default-named meal is renamed by removing a food; a renamed one keeps its name', async () => {
+    const { user } = await setup(meal());
+    await user.click(screen.getByRole('button', { name: 'Remove Beans' }));
+    expect(screen.getByRole('textbox', { name: 'Meal name' })).toHaveValue('Rice');
+
+    const name = screen.getByRole('textbox', { name: 'Meal name' });
+    await user.clear(name);
+    await user.type(name, 'Plain rice');
+    await user.click(screen.getByRole('button', { name: 'Add food' }));
+    const row = screen.getByRole('group', { name: 'New food' });
+    await user.type(within(row).getByLabelText('Food name'), 'Salsa');
+    for (const label of ['Amount', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)']) {
+      await user.type(within(row).getByLabelText(label), '10');
+    }
+    await user.click(within(row).getByRole('button', { name: 'Add' }));
+    expect(name).toHaveValue('Plain rice');
+  });
+
+  it('a name of up to 120 characters is kept', async () => {
+    const { user } = await setup(meal());
+    const name = screen.getByRole('textbox', { name: 'Meal name' });
+    await user.clear(name);
+    await user.type(name, 'x'.repeat(130));
+    expect(name).toHaveValue('x'.repeat(120));
+  });
+});

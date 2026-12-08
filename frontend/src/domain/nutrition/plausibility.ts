@@ -1,3 +1,4 @@
+import type { Flag } from '../../api/estimates';
 import type { Macros, Quantity } from '../types';
 import { assertMacros } from './validate';
 
@@ -31,4 +32,12 @@ export function isCalorieMismatch(macros: Macros): boolean {
   // Multiply before dividing so 15% of round numbers stays exact (170 → 25.5).
   const tolerance = Math.max(MISMATCH_FLOOR_KCAL, (expected * MISMATCH_PERCENT) / 100);
   return Math.abs(macros.kcal - expected) > tolerance;
+}
+
+/** The warnings a food's values raise, which the user must accept before saving (constitution VI). */
+export function flagsFor(portion: Quantity, macros: Macros): Flag[] {
+  const flags: Flag[] = [];
+  if (isCalorieMismatch(macros)) flags.push('calorie_macro_mismatch');
+  if (isLargePortion(portion)) flags.push('large_portion');
+  return flags;
 }

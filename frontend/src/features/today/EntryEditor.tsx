@@ -27,11 +27,15 @@ interface Props {
 
 /** Edit or delete a logged entry (FR-010). Its dayKey never changes. */
 export function EntryEditor(props: Props) {
-  // Feature 009: a meal of several foods has its own editor; a one-food entry edits exactly as it always did.
-  return props.entry.items.length > 1 ? <MealEditor {...props} /> : <FoodEditor {...props} />;
+  // Feature 009: a meal of several foods has its own editor. A one-food entry edits exactly as it always did,
+  // until a food is added to it (FR-008).
+  const [addingFood, setAddingFood] = useState(false);
+  if (props.entry.items.length > 1 || addingFood)
+    return <MealEditor {...props} startAdding={addingFood} />;
+  return <FoodEditor {...props} onAddFood={() => setAddingFood(true)} />;
 }
 
-function FoodEditor({ entry, onClose, onChanged }: Props) {
+function FoodEditor({ entry, onClose, onChanged, onAddFood }: Props & { onAddFood: () => void }) {
   const services = useServices();
   const food = entry.items[0]!;
   const [name, setName] = useState(entry.name);
@@ -162,6 +166,9 @@ function FoodEditor({ entry, onClose, onChanged }: Props) {
           </button>
           <button type="button" onClick={() => setConfirmingDelete(true)}>
             Delete
+          </button>
+          <button type="button" onClick={onAddFood} data-testid="meal-add-food">
+            Add food
           </button>
           <button type="button" onClick={() => setShowingHistory(true)}>
             History

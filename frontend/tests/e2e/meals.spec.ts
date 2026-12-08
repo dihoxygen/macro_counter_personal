@@ -175,4 +175,55 @@ test.describe('Re-add a recent meal (User Story 2)', () => {
     await expect(entries(page).getByRole('button')).toHaveCount(2);
     await expect(total(page, 'Calories')).toContainText('1080 kcal');
   });
+
+  // Feature 009 User Story 3 (T060): adjust a meal before re-adding it, and edit a logged one.
+  test('re-add with Dip left out and the sandwich halved', async ({ page }) => {
+    await page.clock.install({ time: new Date(2026, 11, 7, 19, 0, 0) });
+    await logLunch(page);
+    await page.clock.fastForward('17:30:00');
+
+    await recentMeals(page)
+      .getByRole('button', { name: /Chips, Dip, Ham sandwich/ })
+      .click();
+    const sheet = page.getByRole('region', { name: /^Re-add / });
+    await sheet.getByRole('button', { name: 'Remove Dip' }).click();
+    await sheet.getByRole('group', { name: 'Ham sandwich' }).getByLabel('Amount (g)').fill('50');
+    await expect(sheet.getByRole('group', { name: 'Meal total' })).toContainText('315 kcal');
+    await sheet.getByRole('button', { name: 'Log' }).click();
+
+    await expect(entries(page).getByRole('button')).toHaveCount(1);
+    await expect(entries(page).getByRole('button').first()).toContainText('Chips, Ham sandwich');
+    await expect(total(page, 'Calories')).toContainText('315 kcal');
+  });
+
+  test('adding Apple 150 g to a logged meal updates the day; removing to the last food asks first', async ({
+    page,
+  }) => {
+    await logLunch(page);
+    await entries(page).getByRole('button').first().click();
+
+    await page.getByRole('button', { name: 'Add food' }).click();
+    const row = page.getByRole('group', { name: 'New food' });
+    await row.getByLabel('Food name').fill('Apple');
+    await row.getByLabel('Amount').fill('150');
+    await row.getByLabel('Calories (kcal)').fill('80');
+    await row.getByLabel('Protein (g)').fill('0');
+    await row.getByLabel('Carbs (g)').fill('20');
+    await row.getByLabel('Fat (g)').fill('0');
+    await row.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(total(page, 'Calories')).toContainText('620 kcal');
+    await expect(entries(page).getByRole('button').first()).toContainText('4 foods');
+
+    await entries(page).getByRole('button').first().click();
+    for (const name of ['Chips', 'Dip', 'Ham sandwich']) {
+      await page.getByRole('button', { name: `Remove ${name}` }).click();
+    }
+    await page.getByRole('button', { name: 'Remove Apple' }).click();
+    await expect(page.getByText('Delete this whole entry?')).toBeVisible();
+    await page.getByRole('button', { name: 'Delete entry' }).click();
+
+    await expect(total(page, 'Calories')).toContainText('0 kcal');
+  });
 });

@@ -336,11 +336,11 @@ edit a logged meal and check the day totals (quickstart V3).
 
 ### Tests for User Story 3 (write first, see them fail)
 
-- [ ] T057 [P] [US3] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts`:
+- [X] T057 [P] [US3] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts`:
   - `reAddMeal` with edits: a removed item is gone. A changed amount scales that item's macros in proportion via `scaleMacros` (e.g. 1 serving → 0.5 halves every macro) and keeps its `source`. Removing every item throws.
   - Meal edit helpers `editMealItem` / `addMealItem` / `removeMealItem` reuse `assertMacros` and `assertNonNegative`, flag plausibility like review, refuse a 31st item, and report `'would-empty'` instead of removing the last item.
 - [X] T058 [P] [US3] Component tests in `frontend/tests/components/RecentMeals.test.tsx` (re-add sheet): Remove and amount fields update the total live, Log is unavailable with an empty list, and the logged entry has only the confirmed foods
-- [ ] T059 [P] [US3] Component tests in `frontend/tests/components/EntryEditor.test.tsx` (§4):
+- [X] T059 [P] [US3] Component tests in `frontend/tests/components/EntryEditor.test.tsx` (§4):
   - Edit, add (`meal-add-food`) and remove foods, with the total updating live.
   - Changing the amount scales the macros.
   - A plausibility warning must be accepted before Save.
@@ -348,14 +348,14 @@ edit a logged meal and check the day totals (quickstart V3).
   - Changing Meal moves the whole meal.
   - A 31st food is refused.
   - History shows each past state's foods.
-- [ ] T060 [P] [US3] E2E in `frontend/tests/e2e/meals.spec.ts`: re-add with Dip removed and the sandwich at 0.5, and check the logged total. Edit a logged meal by adding "Apple 150 g", and check that the day totals update. Removing down to the last food then asks before deleting
+- [X] T060 [P] [US3] E2E in `frontend/tests/e2e/meals.spec.ts`: re-add with Dip removed and the sandwich at 0.5, and check the logged total. Edit a logged meal by adding "Apple 150 g", and check that the day totals update. Removing down to the last food then asks before deleting
 
 ### Implementation for User Story 3
 
-- [ ] T061 [US3] Add re-add edits to `reAddMeal`, and add `editMealItem`, `addMealItem` and `removeMealItem` to `frontend/src/domain/mealEntry.ts`. Makes T057 pass
+- [X] T061 [US3] Add re-add edits to `reAddMeal`, and add `editMealItem`, `addMealItem` and `removeMealItem` to `frontend/src/domain/mealEntry.ts`. Makes T057 pass
 - [X] T062 [US3] Add the remove and amount controls to `frontend/src/features/add-food/ReAddSheet.tsx`. Makes T058 pass
-- [ ] T063 [US3] Turn `frontend/src/features/today/EntryEditor.tsx` into the meal editor (§4): food rows with edit and remove, an inline add row, a live total, warning acceptance, the delete-last prompt, and the 30-food cap. Update `EntryHistory.tsx` to show each state's foods. Makes T059 pass
-- [ ] T064 [US3] Run T060 and fix any gaps
+- [X] T063 [US3] Turn `frontend/src/features/today/EntryEditor.tsx` into the meal editor (§4): food rows with edit and remove, an inline add row, a live total, warning acceptance, the delete-last prompt, and the 30-food cap. Update `EntryHistory.tsx` to show each state's foods. Makes T059 pass
+- [X] T064 [US3] Run T060 and fix any gaps
 
 **Checkpoint**: Meals can be adjusted at re-add time and after logging.
 
@@ -371,13 +371,13 @@ foods change.
 
 ### Tests for User Story 4 (write first, see them fail)
 
-- [ ] T065 [P] [US4] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts` for `nameAfterItemChange(name, previousItems, nextItems)`: it returns `defaultMealName(nextItems)` when `name === defaultMealName(previousItems)`, and otherwise keeps `name` (research R5). It is used by `reAddMeal` and the meal edit helpers
-- [ ] T066 [P] [US4] Component tests in `frontend/tests/components/EntryEditor.test.tsx` and `RecentMeals.test.tsx`: renaming via `meal-name` (1–120 chars after trim, with an empty name refused) shows the new name in the day row and the recent meals chip, and re-adding carries it across. Removing a food from a default-named meal updates the name, and a renamed meal keeps it
+- [X] T065 [P] [US4] Pure tests in `frontend/tests/unit/domain/mealEntry.test.ts` for `nameAfterItemChange(name, previousItems, nextItems)`: it returns `defaultMealName(nextItems)` when `name === defaultMealName(previousItems)`, and otherwise keeps `name` (research R5). It is used by `reAddMeal` and the meal edit helpers
+- [X] T066 [P] [US4] Component tests in `frontend/tests/components/EntryEditor.test.tsx` and `RecentMeals.test.tsx`: renaming via `meal-name` (1–120 chars after trim, with an empty name refused) shows the new name in the day row and the recent meals chip, and re-adding carries it across. Removing a food from a default-named meal updates the name, and a renamed meal keeps it
 
 ### Implementation for User Story 4
 
-- [ ] T067 [US4] Add `nameAfterItemChange` to `frontend/src/domain/mealEntry.ts`, and use it in `reAddMeal`, `editMealItem`, `addMealItem` and `removeMealItem`. Makes T065 pass
-- [ ] T068 [US4] Add the `meal-name` field to the meal editor in `frontend/src/features/today/EntryEditor.tsx`. Makes T066 pass
+- [X] T067 [US4] Add `nameAfterItemChange` to `frontend/src/domain/mealEntry.ts`, and use it in `reAddMeal`, `editMealItem`, `addMealItem` and `removeMealItem`. Makes T065 pass
+- [X] T068 [US4] Add the `meal-name` field to the meal editor in `frontend/src/features/today/EntryEditor.tsx`. Makes T066 pass
 
 **Checkpoint**: All four stories work on their own.
 

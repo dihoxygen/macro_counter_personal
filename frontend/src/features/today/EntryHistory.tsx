@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { ChangeType, EntryVersion, LogEntry } from '../../data/records';
+import { MEAL_LABELS } from '../../domain/meals';
 import { formatGrams, formatKcal } from '../../domain/nutrition/format';
+import { entryTotal } from '../../domain/nutrition/totals';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
 
 const CHANGE_LABELS: Record<ChangeType, string> = {
@@ -13,10 +15,24 @@ const CHANGE_LABELS: Record<ChangeType, string> = {
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function versionSummary(version: Pick<LogEntry, 'name' | 'items'>): string {
-  const { name } = version;
-  const { quantity, macros } = version.items[0]!;
-  return `${name}, ${quantity.amount} ${quantity.unit}, ${formatKcal(macros.kcal)}, ${formatGrams(macros.proteinG)} protein`;
+/**
+ * One state of an entry. A one-food entry reads as it always did; a meal shows its name, Meal, each food with its
+ * amount, and its total (feature 009, contracts §4).
+ */
+export function versionSummary(
+  version: Pick<LogEntry, 'name' | 'items'> & Partial<Pick<LogEntry, 'mealCategory'>>,
+): string {
+  const { name, items, mealCategory } = version;
+  if (items.length === 1) {
+    const { quantity, macros } = items[0]!;
+    return `${name}, ${quantity.amount} ${quantity.unit}, ${formatKcal(macros.kcal)}, ${formatGrams(macros.proteinG)} protein`;
+  }
+  const total = entryTotal(version);
+  const meal = mealCategory ? ` (${MEAL_LABELS[mealCategory]})` : '';
+  const foods = items
+    .map((item) => `${item.name} ${item.quantity.amount} ${item.quantity.unit}`)
+    .join(', ');
+  return `${name}${meal}: ${foods}; ${formatKcal(total.kcal)}, ${formatGrams(total.proteinG)} protein`;
 }
 
 interface Props {

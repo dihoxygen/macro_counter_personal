@@ -3,7 +3,7 @@ import type { NewEntry } from '../data/repositories';
 import { toDayKey } from './days';
 import { mealName } from './mealEntry';
 import { categoryForTime } from './meals';
-import { isCalorieMismatch, isLargePortion } from './nutrition/plausibility';
+import { flagsFor } from './nutrition/plausibility';
 import { sumMacros } from './nutrition/totals';
 import { assertMacros, assertNonNegative } from './nutrition/validate';
 import type { Macros, MealCategory, Quantity } from './types';
@@ -139,13 +139,6 @@ export function toMealEntry(state: ReviewState, now: Date): NewEntry {
     loggedAt: now.toISOString(),
     mealCategory: state.mealCategory ?? categoryForTime(now),
   };
-}
-
-function flagsFor(portion: Quantity, macros: Macros): Flag[] {
-  const flags: Flag[] = [];
-  if (isCalorieMismatch(macros)) flags.push('calorie_macro_mismatch');
-  if (isLargePortion(portion)) flags.push('large_portion');
-  return flags;
 }
 
 function itemAt(state: ReviewState, index: number): ReviewItem {
