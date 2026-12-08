@@ -8,6 +8,7 @@ import {
   removeItem,
   canConfirm,
   editItem,
+  followComposerMeal,
   needsAcceptance,
   reviewTotal,
   setMeal,
@@ -16,7 +17,7 @@ import {
   type ReviewItem,
   type ReviewState,
 } from '../../domain/review';
-import type { Macros, Quantity, Unit } from '../../domain/types';
+import type { Macros, MealCategory, Quantity, Unit } from '../../domain/types';
 import {
   entryFieldLabels,
   parseEntryForm,
@@ -33,6 +34,8 @@ interface Props {
   onDiscard: () => void;
   /** Called with the state after every edit, not on first render (feature 004: pending protein). */
   onChange?: (state: ReviewState) => void;
+  /** The composer's selection (009 §10): the card's Meal follows it until set by hand on the card. */
+  meal?: MealCategory;
   now?: () => Date;
 }
 
@@ -42,9 +45,12 @@ export function ReviewEstimate({
   onConfirm,
   onDiscard,
   onChange,
+  meal,
   now = () => new Date(),
 }: Props) {
-  const [state, setState] = useState(initial);
+  const [ownState, setState] = useState(initial);
+  // The card follows the composer's meal until its own Meal is set by hand (009 §10): derived on every render.
+  const state = meal ? followComposerMeal(ownState, meal) : ownState;
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
 

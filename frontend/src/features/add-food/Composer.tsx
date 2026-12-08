@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useServices } from '../../app/services';
 import type { LogEntry, SavedFood } from '../../data/records';
-import { categoryForTime } from '../../domain/meals';
 import { reviewTotal, type ReviewState } from '../../domain/review';
 import type { Macros } from '../../domain/types';
 import type { Estimate } from '../../api/estimates';
@@ -10,9 +9,11 @@ import { DescribeInput } from './DescribeInput';
 import { ManualEntryForm } from './ManualEntryForm';
 import { PhotoInput } from './PhotoInput';
 import { QuickPicks } from './QuickPicks';
+import { ComposerMeal } from './ComposerMeal';
 import { ReAddSheet } from './ReAddSheet';
 import { RecentMeals } from './RecentMeals';
 import { ReviewEstimate } from './ReviewEstimate';
+import { useComposerMeal } from './useComposerMeal';
 import { useEstimateFlow } from './useEstimateFlow';
 
 const NOTHING_PENDING = { proteinG: 0, kcal: 0 } as const;
@@ -65,6 +66,8 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
   // Keep the composer on screen above the on-screen keyboard where the browser doesn't resize for it (FR-016).
   const keepInView = () => composerRef.current?.scrollIntoView({ block: 'nearest' });
   const flow = useEstimateFlow(() => undefined);
+  // The meal every logging path starts from (009 FR-023 to FR-028).
+  const composerMeal = useComposerMeal();
   const { phase } = flow;
   // One thing in the card area at a time: an estimate loading or under review, a re-log or a re-add (FR-005).
   const estimating = phase.kind === 'loading' || phase.kind === 'review';
@@ -178,6 +181,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
 
   return (
     <section ref={composerRef} aria-label="Log food" className="composer stack">
+      <ComposerMeal selected={composerMeal.selected} onPick={composerMeal.pick} />
       <div ref={cardAreaRef} className="card-area">
         {phase.kind === 'loading' && (
           <div className="row">
@@ -190,6 +194,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
         {phase.kind === 'review' && (
           <ReviewEstimate
             now={services.now}
+            meal={composerMeal.selected}
             initial={phase.state}
             onConfirm={confirm}
             onDiscard={flow.reset}
@@ -210,6 +215,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
           <RelogForm
             key={relog.id}
             food={relog}
+            meal={composerMeal.selected}
             onLogged={relogged}
             onBack={() => setRelog(null)}
             backLabel="Cancel"
@@ -219,7 +225,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
           <ReAddSheet
             key={reAdd.id}
             meal={reAdd}
-            mealCategory={categoryForTime(services.now())}
+            mealCategory={composerMeal.selected}
             onLogged={reAdded}
             onCancel={() => setReAdd(null)}
           />
@@ -288,7 +294,7 @@ export function Composer({ active, refreshKey, onLogged, onMoreRecent, onPending
       </div>
       {/* Kept mounted while hidden, so a half-typed entry survives switching method (FR-011). */}
       <div hidden={method !== 'manual'}>
-        <ManualEntryForm key={manualKey} onSaved={manualSaved} />
+        <ManualEntryForm key={manualKey} onSaved={manualSaved} meal={composerMeal.selected} />
       </div>
     </section>
   );

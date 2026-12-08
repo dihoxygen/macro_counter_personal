@@ -31,3 +31,32 @@ test('a described food can be logged without the mouse @desktop-only', async ({ 
   await expect(page.getByRole('list', { name: /entries/i })).toContainText('Banana');
   await expect(field).toBeFocused();
 });
+
+// Feature 009 T086 (contracts §10): the composer's Meal is one Tab stop, and the arrows pick a meal.
+test('the meal can be picked with the keyboard alone @desktop-only', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 8, 12, 0) });
+  await mockApi(page, { text: (route) => route.fulfill({ json: estimate(banana) }) });
+  await page.goto('/');
+  await expect(page.getByText(/nothing logged yet/i)).toBeVisible();
+
+  const lunch = composer(page).getByRole('radio', { name: 'Lunch' });
+  for (let i = 0; i < 12 && !(await lunch.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(lunch).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(composer(page).getByRole('radio', { name: 'Dinner' })).toBeFocused();
+  await expect(composer(page).getByRole('radio', { name: 'Dinner' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+
+  const field = composer(page).getByLabel('What did you eat?');
+  for (let i = 0; i < 6 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(field).toBeFocused();
+  await page.keyboard.type('banana');
+  await page.keyboard.press('Enter');
+  await expect(reviewCard(page).getByRole('combobox', { name: 'Meal' })).toHaveValue('dinner');
+});

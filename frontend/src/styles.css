@@ -243,9 +243,26 @@ label {
   gap: var(--gap);
 }
 
-button[aria-pressed='true'] {
+button[aria-pressed='true'],
+.composer-meal button[aria-checked='true'] {
   border-color: var(--accent);
   font-weight: 600;
+}
+
+/* Feature 009 §10: four meals on one row at 360 px, each at least 44 x 44 px. */
+.composer-meal {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.composer-meal button {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 textarea {
@@ -637,7 +654,8 @@ button.entry {
   gap: 4px;
 }
 
-[aria-pressed='true'] {
+[aria-pressed='true'],
+.composer-meal [aria-checked='true'] {
   font-weight: 700;
   border-color: currentcolor;
 }

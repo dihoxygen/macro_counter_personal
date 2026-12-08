@@ -270,22 +270,22 @@ the next log lands in Dinner with no further choice.
 
 ### Tests for User Story 5 (write first, see them fail)
 
-- [ ] T076 [P] [US5] Pure tests in `frontend/tests/unit/domain/meals.test.ts` for the new `categoryForTime` windows
+- [X] T076 [P] [US5] Pure tests in `frontend/tests/unit/domain/meals.test.ts` for the new `categoryForTime` windows
   (FR-024): 3:59 → snacks, 4:00 → breakfast, 10:59 → breakfast, 11:00 → lunch, 15:30 → lunch, 15:59 → lunch,
   16:00 → dinner, 21:59 → dinner, 22:00 → snacks, 0:00 → snacks. Add tests for `nextMealBoundary(now)`, which
   returns the start of the next window, including across midnight (21:59 → 22:00 today, 23:00 → 4:00 next
   day). Update any existing test that expects 15:00–16:59 to be Snacks
-- [ ] T077 [P] [US5] Hook tests in `frontend/tests/components/useComposerMeal.test.tsx`, using fake timers:
+- [X] T077 [P] [US5] Hook tests in `frontend/tests/components/useComposerMeal.test.tsx`, using fake timers:
   - the selection follows `categoryForTime(now)` until a pick, and moves at the next boundary (15:59:59 → 16:00
     switches Lunch to Dinner) while nothing has been picked
   - a pick holds across boundaries and across logging actions
   - a day change (`useCurrentDayKey`) clears the pick
   - a remount (reopening the app) starts from the time again, and nothing is written to IndexedDB or the outbox
-- [ ] T078 [P] [US5] Component tests in `frontend/tests/components/ComposerMeal.test.tsx` (§10): a radio group named
+- [X] T078 [P] [US5] Component tests in `frontend/tests/components/ComposerMeal.test.tsx` (§10): a radio group named
   "Meal" with four radios in order Breakfast, Lunch, Dinner, Snacks and exactly one checked. Arrow keys move the
   selection, Tab enters and leaves the group as one stop, and clicking a radio calls `onPick` with that
   category
-- [ ] T079 [P] [US5] Composer integration tests in `frontend/tests/components/Composer.test.tsx` (FR-025, FR-027):
+- [X] T079 [P] [US5] Composer integration tests in `frontend/tests/components/Composer.test.tsx` (FR-025, FR-027):
   - with Dinner picked, each path opens its confirm step with Meal = Dinner and saves the entry in Dinner:
     Describe (estimate card), Manual, a recent food (`RelogForm`) and a recent meal (`ReAddSheet`)
   - changing a confirm step's Meal saves that entry in the new meal and leaves the composer's selection unchanged
@@ -294,9 +294,9 @@ the next log lands in Dinner with no further choice.
   - with Lunch picked, a three-item estimate (mocked) opens with one Meal field = Lunch and no per-item Meal
     field. Each item has Edit and Remove, and Confirm calls `confirmMeal` once with `mealCategory: 'lunch'`
     (spec US5 scenario 9)
-- [ ] T080 [P] [US5] Review state tests in `frontend/tests/unit/domain/reviewMeal.test.ts`: `followComposerMeal(state,
+- [X] T080 [P] [US5] Review state tests in `frontend/tests/unit/domain/reviewMeal.test.ts`: `followComposerMeal(state,
   meal)` sets the card's meal only while `mealTouched` is false, and `setMeal` sets `mealTouched`
-- [ ] T081 [P] [US5] E2E in `frontend/tests/e2e/composer-meal.spec.ts`, using `page.clock` (desktop and mobile
+- [X] T081 [P] [US5] E2E in `frontend/tests/e2e/composer-meal.spec.ts`, using `page.clock` (desktop and mobile
   projects):
   - at 15:30, Lunch is selected. Describing a food (mocked estimate) and confirming adds it under Lunch
   - pick Dinner, then re-log a recent food: it lands under Dinner with no further choice
@@ -305,20 +305,20 @@ the next log lands in Dinner with no further choice.
 
 ### Implementation for User Story 5
 
-- [ ] T082 [US5] Change `categoryForTime` in `frontend/src/domain/meals.ts` to Breakfast [4, 11), Lunch [11, 16),
+- [X] T082 [US5] Change `categoryForTime` in `frontend/src/domain/meals.ts` to Breakfast [4, 11), Lunch [11, 16),
   Dinner [16, 22), Snacks otherwise, and add `nextMealBoundary(now)`. Update the docstring to cite 009 FR-024.
   Makes T076 pass
-- [ ] T083 [US5] Create `frontend/src/features/add-food/useComposerMeal.ts`: `{ selected, picked, pick }` held in
+- [X] T083 [US5] Create `frontend/src/features/add-food/useComposerMeal.ts`: `{ selected, picked, pick }` held in
   React state, with a single timeout to `nextMealBoundary` and the pick cleared on day change. Nothing is
   persisted. Makes T077 pass
-- [ ] T084 [US5] Create `frontend/src/features/add-food/ComposerMeal.tsx` (radio group, `composer-meal-*` test IDs,
+- [X] T084 [US5] Create `frontend/src/features/add-food/ComposerMeal.tsx` (radio group, `composer-meal-*` test IDs,
   selected style shared with the method tabs) and its styles in `frontend/src/styles.css`, fitting 360 px.
   Makes T078 pass
-- [ ] T085 [US5] Wire it into `frontend/src/features/add-food/Composer.tsx` as the first row of the card, and pass
+- [X] T085 [US5] Wire it into `frontend/src/features/add-food/Composer.tsx` as the first row of the card, and pass
   `selected` as the initial Meal to `ReviewEstimate`, `ManualEntryForm`, `RelogForm` (also from
   `features/recent/RecentFoods.tsx`, which falls back to `categoryForTime(now)` off Today) and `ReAddSheet`. Add
   `mealTouched` and `followComposerMeal` to `frontend/src/domain/review.ts`. Makes T079 and T080 pass
-- [ ] T086 [US5] Extend `frontend/tests/e2e/touch-targets.spec.ts`, `layout.spec.ts` and `keyboard.spec.ts` for the
+- [X] T086 [US5] Extend `frontend/tests/e2e/touch-targets.spec.ts`, `layout.spec.ts` and `keyboard.spec.ts` for the
   new row. Raise the keyboard limit for reaching the food field by one stop only if needed, with a comment
   citing §10. Then run T081 and fix any gaps
 

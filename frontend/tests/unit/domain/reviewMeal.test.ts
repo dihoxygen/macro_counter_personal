@@ -3,6 +3,7 @@ import {
   acceptWarning,
   addItem,
   editItem,
+  followComposerMeal,
   removeItem,
   setMeal,
   setMealName,
@@ -116,5 +117,25 @@ describe('setMeal', () => {
     );
 
     expect(state).toMatchObject({ mealCategory: 'dinner', name: 'Brunch' });
+  });
+});
+
+// Feature 009 T080 (contracts §10): an open card follows the composer's meal until its own Meal is set by hand.
+describe('followComposerMeal', () => {
+  it('sets the meal while the card has not been touched', () => {
+    const state = followComposerMeal(followComposerMeal(start(), 'dinner'), 'snacks');
+    expect(state.mealCategory).toBe('snacks');
+    expect(state.mealTouched).toBeFalsy();
+  });
+
+  it('leaves a meal set by hand alone', () => {
+    const touched = setMeal(start(), 'breakfast');
+    expect(touched.mealTouched).toBe(true);
+    expect(followComposerMeal(touched, 'dinner').mealCategory).toBe('breakfast');
+  });
+
+  it('keeps everything else', () => {
+    const state = setMealName(acceptWarning(start(), 0), 'Brunch');
+    expect(followComposerMeal(state, 'lunch')).toEqual({ ...state, mealCategory: 'lunch' });
   });
 });

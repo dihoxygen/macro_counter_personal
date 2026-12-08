@@ -13,6 +13,8 @@ import { NUMBER_ERROR, parseNonNegative } from '../shared/numberField';
 
 interface Props {
   food: SavedFood;
+  /** The Meal it opens with: the composer's selection on Today (009 §10); the time of day elsewhere. */
+  meal?: MealCategory;
   onLogged: () => void;
   onBack: () => void;
   /** "Back to list" on the Recent screen, "Cancel" from Today's quick picks (feature 004). */
@@ -20,14 +22,22 @@ interface Props {
 }
 
 /** Re-log a saved food at its saved amount or a scaled one, without asking the AI again (User Story 4). */
-export function RelogForm({ food, onLogged, onBack, backLabel = 'Back to list' }: Props) {
+export function RelogForm({
+  food,
+  meal: initialMeal,
+  onLogged,
+  onBack,
+  backLabel = 'Back to list',
+}: Props) {
   const services = useServices();
   const reference = food.referenceQuantity;
   // A reference amount of 0 cannot be scaled; such foods are logged at their saved values.
   const scalable = reference.amount > 0;
   const [amount, setAmount] = useState(toInputValue(reference.amount));
   const [error, setError] = useState<string | null>(null);
-  const [meal, setMeal] = useState<MealCategory>(() => categoryForTime(services.now()));
+  const [meal, setMeal] = useState<MealCategory>(
+    () => initialMeal ?? categoryForTime(services.now()),
+  );
 
   const parsed = parseNonNegative(amount);
   const macros: Macros | null = !scalable

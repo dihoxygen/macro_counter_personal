@@ -27,8 +27,10 @@ export interface ReviewItem {
 /** One estimate becomes one meal (feature 009 FR-004): its category and name belong to the whole card. */
 export interface ReviewState {
   items: ReviewItem[];
-  /** Set when the user picks a meal; until then the time of day decides (FR-021). */
+  /** The composer's meal, or the user's pick on the card; until either, the time of day decides (FR-021). */
   mealCategory?: MealCategory;
+  /** True once the card's own Meal field is set by hand: it then stops following the composer (009 §10). */
+  mealTouched?: boolean;
   /** Set once the user types a name; until then the meal is named after its foods (research R5). */
   name?: string;
 }
@@ -93,7 +95,12 @@ export function addItem(
 
 /** Not a value edit: nothing about the foods' nutrition changes, so sources and acceptance stand. */
 export function setMeal(state: ReviewState, mealCategory: MealCategory): ReviewState {
-  return { ...state, mealCategory };
+  return { ...state, mealCategory, mealTouched: true };
+}
+
+/** The composer's meal changed while the card is open: the card follows it unless set by hand (009 FR-025). */
+export function followComposerMeal(state: ReviewState, mealCategory: MealCategory): ReviewState {
+  return state.mealTouched ? state : { ...state, mealCategory };
 }
 
 /** The name the user typed. A blank one goes back to the default name when the meal is logged. */

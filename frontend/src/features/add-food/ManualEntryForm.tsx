@@ -40,7 +40,14 @@ type Pending = { food: ManualFood; then: 'add' | 'save' };
  * Enter calories and macros without the AI (FR-008). Several foods can be listed and saved as one meal (feature 009,
  * contracts §2); a single food saves exactly as it always did.
  */
-export function ManualEntryForm({ onSaved }: { onSaved: () => void }) {
+export function ManualEntryForm({
+  onSaved,
+  meal: composerMeal,
+}: {
+  onSaved: () => void;
+  /** The composer's selection (009 §10). The form's Meal follows it until set by hand. */
+  meal?: MealCategory;
+}) {
   const services = useServices();
   const [name, setName] = useState('');
   const [unit, setUnit] = useState<Unit>('g');
@@ -48,7 +55,8 @@ export function ManualEntryForm({ onSaved }: { onSaved: () => void }) {
   const [errors, setErrors] = useState<EntryFormErrors>({});
   const [listError, setListError] = useState<string | undefined>();
   const [pending, setPending] = useState<Pending | null>(null);
-  const [meal, setMeal] = useState<MealCategory>(() => categoryForTime(services.now()));
+  const [pickedMeal, setMeal] = useState<MealCategory | null>(null);
+  const meal = pickedMeal ?? composerMeal ?? categoryForTime(services.now());
   const [foods, setFoods] = useState<ManualMeal>(emptyManualMeal);
   /** The listed food being edited in the fields, which goes back to its place in the list. */
   const [editing, setEditing] = useState<number | null>(null);
