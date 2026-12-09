@@ -111,6 +111,7 @@ export default defineConfig({
       name: 'desktop',
       // Viewport-specific tests are split by project (not test.skip), so a run reports no skipped tests.
       testIgnore: [/offline\.spec\.ts/, /touch-targets\.spec\.ts/, /[\\/]auth(-quota)?[\\/]/],
+      grepInvert: /@mobile-only/,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://localhost:5173',

@@ -19,7 +19,7 @@ test('the third lookup of the day is refused with the reset time, and manual ent
   }
 
   await describeFood(page, '2 scrambled eggs');
-  // FR-019: the refusal shows in the composer's card area, on Today.
+  // FR-019: the refusal shows in the add box's card area.
   const alert = composer(page).getByRole('alert');
   await expect(alert).toContainText("You've reached today's AI lookup limit. It resets at");
   await expect(alert).toContainText('You can still add food manually.');

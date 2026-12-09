@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EntryEditor } from '../../src/features/today/EntryEditor';
-import { TodayScreen } from '../../src/features/today/TodayScreen';
+import App from '../../src/App';
 import { toDayKey } from '../../src/domain/days';
 import type { NewEntry } from '../../src/data/repositories';
 import { createTestServices, renderWithServices } from './testServices';
@@ -161,10 +161,11 @@ describe('Editing from the Today screen (FR-010)', () => {
         },
       ),
     );
-    await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
-    const totals = await screen.findByRole('region', { name: /totals/i });
-    const protein = () => within(totals).getByRole('group', { name: 'Protein' });
-    await vi.waitFor(() => expect(protein()).toHaveTextContent('63.5 g'));
+    await services.goals.setGoal(today(), 200);
+    await renderWithServices(<App />, services);
+    await user.click(await screen.findByRole('button', { name: 'Log' }));
+    const protein = () => screen.getByRole('region', { name: 'Protein goal' });
+    await vi.waitFor(() => expect(protein()).toHaveTextContent('63.5 / 200 g'));
 
     // Edit: halve the yogurt.
     await user.click(screen.getByRole('button', { name: /greek yogurt/i }));
@@ -173,13 +174,13 @@ describe('Editing from the Today screen (FR-010)', () => {
     await user.clear(within(editor).getByLabelText(/amount/i));
     await user.type(within(editor).getByLabelText(/amount/i), '85');
     await user.click(within(editor).getByRole('button', { name: /^save$/i }));
-    await vi.waitFor(() => expect(protein()).toHaveTextContent('55 g'));
+    await vi.waitFor(() => expect(protein()).toHaveTextContent('55 / 200 g'));
 
     // Delete: remove the chicken.
     await user.click(screen.getByRole('button', { name: /chicken breast/i }));
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
     await user.click(screen.getByRole('button', { name: /yes, delete/i }));
-    await vi.waitFor(() => expect(protein()).toHaveTextContent('8.5 g'));
+    await vi.waitFor(() => expect(protein()).toHaveTextContent('8.5 / 200 g'));
     expect(screen.queryByText('Chicken breast')).not.toBeInTheDocument();
   });
 });
@@ -427,11 +428,12 @@ describe('Naming a meal', () => {
     items: [item('Rice', { kcal: 200 }), item('Beans', { kcal: 120 })],
   });
 
-  it('a renamed meal shows its new name in the day row and the recent meals chip', async () => {
+  it('a renamed meal shows its new name in the day row and the recent lunch shortcuts', async () => {
     const user = userEvent.setup();
     const services = await createTestServices();
     await services.entries.create(meal());
-    await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, services);
+    await renderWithServices(<App />, services);
+    await user.click(await screen.findByRole('button', { name: 'Log' }));
     const list = await screen.findByRole('list', { name: /entries/i });
     await user.click(within(list).getByRole('button', { name: /Rice, Beans/ }));
 
@@ -441,7 +443,9 @@ describe('Naming a meal', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(await within(list).findByRole('button', { name: /Burrito bowl/ })).toBeInTheDocument();
-    const chips = await screen.findByRole('group', { name: 'Recent meals' });
+    await user.click(screen.getByRole('button', { name: 'Add food' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Add food' })).getByRole('button', { name: /^Lunch/ }));
+    const chips = await screen.findByRole('group', { name: 'Recent lunch' });
     expect(await within(chips).findByRole('button', { name: /Burrito bowl/ })).toBeInTheDocument();
   });
 

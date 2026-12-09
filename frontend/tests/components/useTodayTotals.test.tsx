@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ServicesProvider, type Services } from '../../src/app/services';
 import type { NewEntry } from '../../src/data/repositories';
-import { useTodayCalories } from '../../src/features/calories/useTodayCalories';
+import { useTodayTotals } from '../../src/features/shell/useTodayTotals';
 import { createTestServices } from './testServices';
 
 let current: Date;
@@ -31,7 +31,7 @@ async function setup(prepare?: (services: Services) => Promise<void>) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ServicesProvider services={services}>{children}</ServicesProvider>
   );
-  const hook = renderHook(() => useTodayCalories(), { wrapper });
+  const hook = renderHook(() => useTodayTotals(), { wrapper });
   await vi.waitFor(() => expect(hook.result.current.loaded).toBe(true));
   return { services, ...hook };
 }
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 // Feature 008 (research R5, R6): today's calories and goal for the pinned bar, kept current from anywhere.
-describe('useTodayCalories', () => {
+describe('useTodayTotals', () => {
   it("sums today's kcal only and reads today's calorie goal", async () => {
     const { result } = await setup(async (s) => {
       await s.entries.create(food('2026-11-20', 389));

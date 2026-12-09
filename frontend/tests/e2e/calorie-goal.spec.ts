@@ -1,38 +1,44 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './test';
-import { logManually, mockApi } from './helpers';
+import { logManually, mockApi, openFromMore, tab } from './helpers';
 
-// Feature 008 (US1, US2): a calorie goal, and its bar pinned to the top of every screen. Runs at 1280 px and 360 px.
+// Feature 008 (US1, US2), laid out by 010: a calorie goal, and its bar in the fixed header of every screen. Runs at
+// 1280 px and 360 px.
 
 const calorieBar = (page: Page) => page.getByRole('region', { name: 'Calorie goal' });
 
 async function setCalorieGoal(page: Page, kcal: string) {
-  await page.getByRole('button', { name: 'Goal settings' }).click();
+  await openFromMore(page, 'Goals');
   const form = page.getByRole('form', { name: /calorie goal/i });
   await form.getByLabel(/daily calorie goal/i).fill(kcal);
   await form.getByRole('button', { name: /save/i }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
 }
 
 async function food(page: Page, name: string, kcal: string) {
   await logManually(page, { name, amount: '100', kcal, protein: '10', carbs: '10', fat: '5' });
 }
 
-async function expectAtTopWithNoSidewaysScroll(page: Page) {
+/** The bar stays in view with the screen scrolled to its end (only the screen scrolls; the header is fixed). */
+async function expectInViewWhenScrolled(page: Page) {
+  await page.getByRole('main').evaluate((main) => main.scrollTo(0, main.scrollHeight));
+  await expect(calorieBar(page)).toBeInViewport({ ratio: 1 });
+  await page.getByRole('main').evaluate((main) => main.scrollTo(0, 0));
+}
+
+async function expectNoSidewaysScroll(page: Page) {
   const box = await calorieBar(page).boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y).toBeLessThan(8);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
-test.describe('Calorie goal and the pinned bar (feature 008)', () => {
+test.describe('Calorie goal and the header bar (feature 008)', () => {
   test('set a goal, follow it on every screen, go over, then clear it', async ({ page }) => {
     await mockApi(page);
     await page.goto('/');
 
-    // No goal yet: no bar, and Today offers to set one.
+    // No goal yet: no bar, and the header offers to set one.
     await expect(page.getByRole('button', { name: /set a calorie goal/i })).toBeVisible();
     await expect(calorieBar(page)).toHaveCount(0);
 
@@ -43,46 +49,42 @@ test.describe('Calorie goal and the pinned bar (feature 008)', () => {
     await food(page, 'Oats', '500');
     await expect(calorieBar(page)).toContainText('500 / 2,000 kcal');
     await expect(calorieBar(page)).toContainText('1,500 kcal left');
-    await expectAtTopWithNoSidewaysScroll(page);
+    await expectNoSidewaysScroll(page);
 
-    for (const [button, heading] of [
-      ['Previous days', 'Previous days'],
-      ['Trends', 'Trends'],
-      ['Goal settings', 'Goals'],
-      ['Account', 'Account'],
+    for (const [open, heading] of [
+      [() => tab(page, 'Today').click(), 'Today'],
+      [() => tab(page, 'Log').click(), 'Log'],
+      [() => tab(page, 'Trends').click(), 'Trends'],
+      [() => openFromMore(page, 'Goals'), 'Goals'],
+      [() => openFromMore(page, 'Account'), 'Account'],
     ] as const) {
-      await page.getByRole('button', { name: button }).click();
+      await open();
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
       await expect(calorieBar(page)).toContainText('500 / 2,000 kcal');
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await expect(calorieBar(page)).toBeInViewport();
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.getByRole('button', { name: /back/i }).click();
+      await expectInViewWhenScrolled(page);
     }
 
-    // A long day on Today: the bar stays in view while scrolling.
+    // A long day on the Log tab: the bar stays in view while scrolling.
     for (let i = 0; i < 6; i++) await food(page, `Snack ${i}`, '200');
     await expect(calorieBar(page)).toContainText('1,700 / 2,000 kcal');
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(calorieBar(page)).toBeInViewport();
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await expectInViewWhenScrolled(page);
 
     await food(page, 'Dinner', '500');
     await expect(calorieBar(page)).toContainText('2,200 / 2,000 kcal');
     await expect(calorieBar(page)).toContainText('200 kcal over');
     await expect(calorieBar(page)).toHaveClass(/over/);
-    await expectAtTopWithNoSidewaysScroll(page);
+    await expectNoSidewaysScroll(page);
 
-    await page.getByRole('button', { name: 'Goal settings' }).click();
+    await openFromMore(page, 'Goals');
     await page.getByRole('form', { name: /calorie goal/i }).getByRole('button', { name: /clear goal/i }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
     await expect(calorieBar(page)).toHaveCount(0);
   });
 
   test('out-of-range goals are refused with a message', async ({ page }) => {
     await mockApi(page);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Goal settings' }).click();
+    await openFromMore(page, 'Goals');
     const form = page.getByRole('form', { name: /calorie goal/i });
 
     for (const value of ['0', '25000']) {

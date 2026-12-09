@@ -1,4 +1,5 @@
 import { expect, test } from '../test';
+import { openFromMore } from '../helpers';
 import { invite, uniqueUsername } from './db';
 import { completeSetup, nextCode, PASSWORD, SIGN_IN_FAILED, signIn, signOut } from './flows';
 
@@ -14,7 +15,7 @@ test('change the password from the account screen, then sign in with the new one
   await page.goto('/');
   const setupKey = await completeSetup(page, username, invite(username));
 
-  await page.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(page, 'Account');
   await page.getByLabel('Current password').fill(PASSWORD);
   await page.getByLabel('Authenticator code').fill(nextCode(setupKey, 1));
   await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);

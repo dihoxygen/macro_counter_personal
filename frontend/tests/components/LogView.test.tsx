@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DayView } from '../../src/features/history/DayView';
+import { LogView } from '../../src/features/log/LogView';
 import type { NewEntry } from '../../src/data/repositories';
 import { createTestServices, renderWithServices } from './testServices';
 
@@ -29,14 +29,17 @@ async function setup() {
   await services.entries.create(entry('2026-10-06', 'Tuesday tuna', 30));
   await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
   await services.entries.create(entry('2026-10-08', 'Thursday tofu', 20));
-  await renderWithServices(<DayView />, services);
+  await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+  // 010: the Log opens on today; earlier days are a step back (formerly the Previous days screen).
+  await screen.findByText('Thursday tofu');
+  await user.click(screen.getByRole('button', { name: /previous day/i }));
   const protein = () =>
-    within(screen.getByRole('region', { name: /totals/i })).getByRole('group', { name: 'Protein' });
+    within(screen.getByRole('region', { name: 'Day totals' })).getByRole('group', { name: 'Protein' });
   return { user, services, protein };
 }
 
-describe('DayView', () => {
-  it("starts on the previous day and shows that day's entries and totals", async () => {
+describe('Log tab: earlier days', () => {
+  it("one step back shows the previous day's entries and totals", async () => {
     const { protein } = await setup();
     expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /wed.*oct.*7/i })).toBeInTheDocument();
@@ -80,18 +83,22 @@ describe('DayView', () => {
 });
 
 // Feature 008: each past day's calories against the calorie goal that applied that day (spec edge case "Past days").
-describe('DayView calories against the goal', () => {
+describe('Log tab: calories of an earlier day against its goal', () => {
   const calories = () =>
-    within(screen.getByRole('region', { name: /totals/i })).getByRole('group', {
+    within(screen.getByRole('region', { name: 'Day totals' })).getByRole('group', {
       name: 'Calories',
     });
+  const showYesterday = async () => {
+    await userEvent.setup().click(screen.getByRole('button', { name: /previous day/i }));
+  };
 
   it("shows the day's own calorie goal, not today's", async () => {
     const services = await createTestServices({ now: () => now });
     await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
     await services.calorieGoals.setGoal('2026-10-01', 2000);
     await services.calorieGoals.setGoal('2026-10-08', 1800);
-    await renderWithServices(<DayView />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await showYesterday();
 
     expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
     await vi.waitFor(() => expect(calories()).toHaveTextContent('160 / 2,000 kcal'));
@@ -101,7 +108,8 @@ describe('DayView calories against the goal', () => {
     const services = await createTestServices({ now: () => now });
     await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
     await services.calorieGoals.setGoal('2026-10-08', 1800);
-    await renderWithServices(<DayView />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await showYesterday();
 
     expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
     await vi.waitFor(() => expect(calories()).toHaveTextContent('160 kcal'));

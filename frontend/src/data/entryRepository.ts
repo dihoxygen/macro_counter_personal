@@ -1,6 +1,6 @@
 import { daysBefore } from '../domain/days';
 import { mealSignature } from '../domain/mealEntry';
-import type { DayKey } from '../domain/types';
+import type { DayKey, MealCategory } from '../domain/types';
 import { ENTRY_SCHEMA_VERSION, syncTransaction, type Db, type SyncTransaction } from './db';
 import { newId } from './ids';
 import { enqueue } from './outbox';
@@ -55,14 +55,27 @@ export class IdbEntryRepository implements EntryRepository {
     return this.db.getAllFromIndex('entries', 'dayKey', IDBKeyRange.bound(from, to));
   }
 
-  async listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]> {
+  listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]> {
+    return this.recent(today, limit, (entry) => entry.items.length >= 2);
+  }
+
+  listRecentForMeal(today: DayKey, mealCategory: MealCategory, limit: number): Promise<LogEntry[]> {
+    return this.recent(today, limit, (entry) => entry.mealCategory === mealCategory);
+  }
+
+  /** Newest first, one per distinct meal or food (the newest copy), from the 365 days up to `today`. */
+  private async recent(
+    today: DayKey,
+    limit: number,
+    keep: (entry: LogEntry) => boolean,
+  ): Promise<LogEntry[]> {
     const meals: LogEntry[] = [];
     const seen = new Set<string>();
     const take = (day: LogEntry[]) => {
       day.sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
       for (const entry of day) {
         if (meals.length === limit) return;
-        if (entry.items.length < 2) continue;
+        if (!keep(entry)) continue;
         const signature = mealSignature(entry);
         if (seen.has(signature)) continue;
         seen.add(signature);

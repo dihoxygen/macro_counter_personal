@@ -6,11 +6,10 @@ import type { Services } from '../../src/app/services';
 import { createChanges } from '../../src/data/changes';
 import type { NewEntry } from '../../src/data/repositories';
 import { toDayKey } from '../../src/domain/days';
-import { QuickPicks } from '../../src/features/add-food/QuickPicks';
-import { RecentMeals } from '../../src/features/add-food/RecentMeals';
+import { RecentForMeal } from '../../src/features/add-food/RecentForMeal';
 import { GoalSettings } from '../../src/features/goal/GoalSettings';
 import { RecentFoods } from '../../src/features/recent/RecentFoods';
-import { TodayScreen } from '../../src/features/today/TodayScreen';
+import { LogView } from '../../src/features/log/LogView';
 import { createTestServices, renderWithServices } from './testServices';
 
 const now = new Date(2026, 10, 4, 9, 0);
@@ -38,33 +37,15 @@ async function setup() {
 }
 
 describe('changes from another device', () => {
-  it('reach Today without a remount', async () => {
+  it('reach the Log without a remount', async () => {
     const { changes, services } = await setup();
-    await renderWithServices(<TodayScreen onNavigate={() => undefined} />, services);
-    expect(await screen.findByText(/nothing logged yet/i)).toBeInTheDocument();
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
+    expect(await screen.findByRole('list', { name: 'Entries' })).toBeInTheDocument();
 
     await services.entries.create(entry('Banana'));
     await act(async () => changes.emit(new Set(['entry'])));
 
     expect(await screen.findByText('Banana')).toBeInTheDocument();
-  });
-
-  it('reach the quick picks', async () => {
-    const { changes, services } = await setup();
-    await renderWithServices(
-      <QuickPicks
-        refreshKey={0}
-        disabled={false}
-        onPick={() => undefined}
-        onMore={() => undefined}
-      />,
-      services,
-    );
-
-    await saveFoodFrom(services.savedFoods, entry('Oats'));
-    await act(async () => changes.emit(new Set(['food'])));
-
-    expect(await screen.findByRole('button', { name: 'Oats' })).toBeInTheDocument();
   });
 
   it('reach the recent foods', async () => {
@@ -96,7 +77,7 @@ describe('changes from another device', () => {
     expect(field).toHaveValue(12);
   });
 
-  // Feature 009 T049 (contracts §8): a meal deleted on another device leaves recent meals here too.
+  // Feature 009 T049 (contracts §8), kept by 010: a meal deleted on another device leaves the add box's recents too.
   it('reach the recent meals, so a deleted meal leaves them', async () => {
     const { changes, services } = await setup();
     const meal = await services.entries.create({
@@ -104,11 +85,13 @@ describe('changes from another device', () => {
       items: [item('Rice'), item('Beans')],
     });
     await renderWithServices(
-      <RecentMeals
+      <RecentForMeal
+        meal="breakfast"
+        limit={5}
+        label="Recent breakfast"
         refreshKey={0}
-        disabled={false}
+        variant="list"
         onPick={() => undefined}
-        onMore={() => undefined}
       />,
       services,
     );
@@ -139,7 +122,7 @@ describe('an entry open in the editor', () => {
     const user = userEvent.setup();
     const context = await setup();
     const created = await context.services.entries.create(entry('Banana'));
-    await renderWithServices(<TodayScreen onNavigate={() => undefined} />, context.services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, context.services);
     await user.click(await screen.findByRole('button', { name: /banana/i }));
     const name = await screen.findByRole('textbox', { name: /name/i });
     return { ...context, created, user, name };

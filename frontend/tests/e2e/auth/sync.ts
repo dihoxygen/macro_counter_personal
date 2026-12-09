@@ -8,6 +8,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { adminSql, invite, uniqueUsername } from './db';
+import { composer, openAdd, tab } from '../helpers';
 import { completeSetup, nextCode, PASSWORD, signIn } from './flows';
 
 /** Sync's own promise for a change to reach another open device (SC-001). */
@@ -40,13 +41,14 @@ export async function newDevice(browser: Browser, testInfo: TestInfo): Promise<D
   return { context, page };
 }
 
-/** A fresh account, set up on its first device, which ends on Today. */
+/** A fresh account, set up on its first device, which ends on the Log tab. */
 export async function newAccount(browser: Browser, testInfo: TestInfo, prefix: string) {
   const project = testInfo.project.name.replace('auth-', '');
   const username = uniqueUsername(`${project}${prefix}`);
   const first = await newDevice(browser, testInfo);
   await first.page.goto('/');
   const setupKey = await completeSetup(first.page, username, invite(username));
+  await tab(first.page, 'Log').click();
   const id = adminSql(`select id from macro.users where username = '${username}';`);
   let step = 0;
   const account: Account = { username, id, setupKey, nextStep: () => ++step };
@@ -62,9 +64,11 @@ export async function signInOn(device: Device, account: Account) {
     nextCode(account.setupKey, account.nextStep()),
   );
   await expect(device.page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  // These specs follow the day's entries, which live on the Log tab (feature 010).
+  await tab(device.page, 'Log').click();
 }
 
-/** A second device, signed in to the same account, on Today. */
+/** A second device, signed in to the same account, on the Log tab. */
 export async function anotherDevice(
   browser: Browser,
   testInfo: TestInfo,
@@ -75,12 +79,17 @@ export async function anotherDevice(
   return device;
 }
 
-export const entryList = (page: Page) => page.getByRole('list', { name: /entries/i });
+export const entryList = (page: Page) => page.getByRole('list', { name: 'Entries' });
 
-export const totals = (page: Page) => page.getByRole('region', { name: /totals/i });
+/** The logged entries, without the "+ Add" buttons of empty meals. */
+export const entryRows = (page: Page) => entryList(page).locator('button.entry');
 
+/** Today's calories and protein, in the header of every screen (feature 010). */
+export const totals = (page: Page) => page.getByRole('banner').locator('.header-progress');
+
+/** Opens a logged entry (never an empty meal's "+ Add", which a food named like a meal would also match). */
 export async function openEntry(page: Page, name: string | RegExp) {
-  await entryList(page).getByRole('button', { name }).click();
+  await entryRows(page).filter({ hasText: name }).click();
 }
 
 export async function waitForSynced(page: Page) {
@@ -103,8 +112,7 @@ export async function deleteEntry(page: Page, name: string | RegExp) {
 
 /** Logs several foods by hand as one meal (feature 009, contracts §2), each 100 g at 100 kcal. */
 export async function logMealManually(page: Page, foods: string[]) {
-  const box = page.getByRole('region', { name: 'Log food' });
-  await box.getByRole('button', { name: 'Manual' }).click();
+  const box = await openAdd(page, 'Manual', 'Lunch');
   for (const [index, name] of foods.entries()) {
     await box.getByLabel('Food name').fill(name);
     await box.getByLabel('Amount').fill('100');
@@ -120,9 +128,11 @@ export async function logMealManually(page: Page, foods: string[]) {
   await expect(entryList(page)).toContainText(foods.join(', '));
 }
 
-/** The recent meals row on Today (feature 009, contracts §5). */
-export const recentMeals = (page: Page) =>
-  page.getByRole('region', { name: 'Log food' }).getByRole('group', { name: 'Recent meals' });
+/** Opens the add box on Lunch and returns its recent shortcuts (feature 010). */
+export async function recentLunch(page: Page) {
+  await openAdd(page, undefined, 'Lunch');
+  return composer(page).getByRole('group', { name: 'Recent lunch' });
+}
 
 export async function readDownload(download: Download) {
   return JSON.parse(await readFile(await download.path(), 'utf8')) as {

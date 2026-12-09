@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import type { Services } from '../../src/app/services';
 import { createChanges } from '../../src/data/changes';
 import { IdbEntryRepository } from '../../src/data/entryRepository';
 import { openDb } from '../../src/data/db';
 import type { NewEntry } from '../../src/data/repositories';
 import { IdbSavedFoodRepository } from '../../src/data/savedFoodRepository';
-import { QuickPicks } from '../../src/features/add-food/QuickPicks';
 import { RecentFoods } from '../../src/features/recent/RecentFoods';
 import { LogService } from '../../src/data/logService';
 import { createTestServices, renderWithServices } from './testServices';
@@ -55,54 +54,6 @@ describe('IdbSavedFoodRepository.listQuickPicks', () => {
       'Old',
     ]);
     expect((await foods.listQuickPicks('2026-11-30', 1)).map((f) => f.name)).toEqual(['Twice']);
-  });
-});
-
-describe('the quick picks', () => {
-  it('put the most used food first, with the label unchanged', async () => {
-    const services = await setup();
-    await logTimes(services, 'Oats', 1);
-    await logTimes(services, 'Eggs', 3);
-
-    await renderWithServices(
-      <QuickPicks
-        refreshKey={0}
-        disabled={false}
-        onPick={() => undefined}
-        onMore={() => undefined}
-      />,
-      services,
-    );
-
-    const group = await screen.findByRole('group', { name: 'Recent foods' });
-    await within(group).findByRole('button', { name: 'Eggs' });
-    expect(
-      within(group)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Eggs', 'Oats', 'More recent foods']);
-  });
-
-  it('reorder when entries change on another device', async () => {
-    const services = await setup();
-    await logTimes(services, 'Oats', 2);
-    await logTimes(services, 'Eggs', 1);
-    await renderWithServices(
-      <QuickPicks
-        refreshKey={0}
-        disabled={false}
-        onPick={() => undefined}
-        onMore={() => undefined}
-      />,
-      services,
-    );
-    const group = await screen.findByRole('group', { name: 'Recent foods' });
-    await within(group).findByRole('button', { name: 'Oats' });
-
-    await logTimes(services, 'Eggs', 3);
-    await act(async () => services.changes.emit(new Set(['entry'])));
-
-    await expect.poll(() => within(group).getAllByRole('button')[0]!.textContent).toBe('Eggs');
   });
 });
 

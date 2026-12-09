@@ -156,7 +156,7 @@ describe('TrendsView', () => {
 });
 
 describe('getting to Trends', () => {
-  it('opens from Today and comes back', async () => {
+  it('opens from its tab and switches back to Today', async () => {
     const user = userEvent.setup();
     const services = await setup();
     await renderWithServices(<App />, services);
@@ -164,7 +164,7 @@ describe('getting to Trends', () => {
     await user.click(await screen.findByRole('button', { name: 'Trends' }));
     expect(await screen.findByRole('heading', { name: 'Trends' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: 'Today' }));
     expect(screen.queryByRole('heading', { name: 'Trends' })).not.toBeInTheDocument();
   });
 });

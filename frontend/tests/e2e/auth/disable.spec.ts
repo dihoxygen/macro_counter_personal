@@ -23,7 +23,7 @@ test('a disabled person is sent to sign-in on their next server request, without
   await waitForSynced(page);
   adminSql(`select macro_admin.disable_user('${username}');`);
 
-  // The next server call fails: describing a food (feature 004: on Today) brings up sign-in over the app.
+  // The next server call fails: describing a food (in the add box, feature 010) brings up sign-in over the app.
   // Manual entry stays available underneath (FR-022).
   await describeFood(page, '1 medium banana');
   const dialog = page.getByRole('dialog', { name: 'Sign in again' });
@@ -39,6 +39,7 @@ test('a disabled person is sent to sign-in on their next server request, without
   // The refused attempt never reached the code screen, so the same code is still unused.
   await signIn(page, username, PASSWORD, nextCode(setupKey));
   await expect(dialog).toHaveCount(0);
+  await composer(page).getByRole('button', { name: 'Close' }).click();
   await describeFood(page, '1 medium banana');
   await expect(reviewCard(page).getByRole('group', { name: 'Banana' })).toBeVisible();
 

@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../test';
+import { tab } from '../helpers';
 import { reset } from './db';
 import { completeSetup, nextCode, PASSWORD, signIn, signOut } from './flows';
 
@@ -78,7 +79,8 @@ test('the pre-feature data goes to the owner, never to a friend, and only once',
 
   // The owner signs in: the two entries appear and the old database is gone.
   const ownerKey = await completeSetup(page, 'e2e-owner', reset('e2e-owner'));
-  const entries = page.getByRole('list', { name: /entries/i });
+  await tab(page, 'Log').click();
+  const entries = page.getByRole('list', { name: 'Entries' });
   await expect(entries).toContainText('Legacy porridge');
   await expect(entries).toContainText('Legacy yogurt');
   await expect.poll(() => legacyExists(page)).toBe(false);
@@ -86,6 +88,7 @@ test('the pre-feature data goes to the owner, never to a friend, and only once',
 
   // Signing in again does not duplicate anything.
   await signIn(page, 'e2e-owner', PASSWORD, nextCode(ownerKey));
+  await tab(page, 'Log').click();
   await expect(entries.getByText('Legacy porridge')).toHaveCount(1);
   await expect(entries.getByText('Legacy yogurt')).toHaveCount(1);
 });

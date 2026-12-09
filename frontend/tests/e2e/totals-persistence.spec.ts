@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { logManually, mockApi, total } from './helpers';
+import { entries, logManually, mockApi, tab, total } from './helpers';
 
 const yogurt = { name: 'Greek yogurt', amount: '170', kcal: '100', protein: '17', carbs: '6', fat: '0.7' };
 const chicken = { name: 'Chicken breast', amount: '150', kcal: '248', protein: '46.5', carbs: '0', fat: '5.4' };
@@ -14,8 +14,9 @@ test.describe('Running totals (User Story 2)', () => {
 
     await page.reload();
 
-    await expect(page.getByRole('list', { name: /entries/i })).toContainText('Greek yogurt');
-    await expect(page.getByRole('list', { name: /entries/i })).toContainText('Chicken breast');
+    await tab(page, 'Log').click();
+    await expect(entries(page)).toContainText('Greek yogurt');
+    await expect(entries(page)).toContainText('Chicken breast');
     await expect(total(page, 'Protein')).toContainText('63.5 g');
     await expect(total(page, 'Calories')).toContainText('348 kcal');
   });
@@ -26,15 +27,15 @@ test.describe('Running totals (User Story 2)', () => {
     await logManually(page, yogurt);
     await logManually(page, chicken);
 
-    await page.getByRole('list', { name: /entries/i }).getByRole('button', { name: /greek yogurt/i }).click();
-    // Within the editor: the composer's hidden Manual form also has an Amount field (feature 004).
+    await entries(page).getByRole('button', { name: /greek yogurt/i }).click();
+    // Within the editor: the add box's hidden Manual form also has an Amount field.
     const editor = page.getByRole('form', { name: 'Edit Greek yogurt' });
     await editor.getByLabel(/amount/i).fill('85');
     await editor.getByRole('button', { name: /^save$/i }).click();
     await expect(total(page, 'Protein')).toContainText('55 g');
     await expect(total(page, 'Calories')).toContainText('298 kcal');
 
-    await page.getByRole('list', { name: /entries/i }).getByRole('button', { name: /chicken breast/i }).click();
+    await entries(page).getByRole('button', { name: /chicken breast/i }).click();
     await page.getByRole('button', { name: /^delete$/i }).click();
     await page.getByRole('button', { name: /yes, delete/i }).click();
     await expect(total(page, 'Protein')).toContainText('8.5 g');
@@ -51,10 +52,12 @@ test.describe('Running totals (User Story 2)', () => {
     await page.clock.fastForward('04:00');
 
     await expect(total(page, 'Protein')).toContainText('0 g');
-    await expect(page.getByText(/nothing logged yet/i)).toBeVisible();
+    await expect(entries(page).locator('button.entry')).toHaveCount(0);
 
-    await page.getByRole('button', { name: /previous days/i }).click();
-    await expect(page.getByRole('list', { name: /entries/i })).toContainText('Greek yogurt');
-    await expect(total(page, 'Protein')).toContainText('17 g');
+    await page.getByRole('button', { name: 'Previous day' }).click();
+    await expect(entries(page)).toContainText('Greek yogurt');
+    await expect(
+      page.getByRole('region', { name: 'Day totals' }).getByRole('group', { name: 'Protein' }),
+    ).toContainText('17 g');
   });
 });

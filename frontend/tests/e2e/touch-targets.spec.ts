@@ -4,11 +4,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   banana,
+  composer,
   describeFood,
+  entries,
   estimate,
   liveTrackCount,
   mockApi,
+  openAdd,
+  openFromMore,
   recordMediaStreams,
+  tab,
 } from './helpers';
 
 const photo = path.join(
@@ -65,9 +70,18 @@ test.describe('Touch targets', () => {
     });
     await page.goto('/');
     await expectTouchTargets(page, 'Today (empty)');
+    await tab(page, 'Log').click();
+    await expectTouchTargets(page, 'Log (empty, with + Add per meal)');
 
-    // Describe and review on Today (feature 004), with a warning and the editor open.
-    await describeFood(page, 'banana');
+    // The add box: meals, then methods.
+    await tab(page, 'Add food').click();
+    await expectTouchTargets(page, 'Add box / meals');
+    await composer(page).getByRole('button', { name: /^Lunch/ }).click();
+    await expectTouchTargets(page, 'Add box / methods');
+    await composer(page).getByRole('button', { name: 'Close' }).click();
+
+    // Describe and review, with a warning and the editor open.
+    await describeFood(page, 'banana', 'Lunch');
     await page.getByRole('group', { name: 'Banana' }).waitFor();
     await expectTouchTargets(page, 'Review');
     await page.getByRole('button', { name: /edit/i }).click();
@@ -79,70 +93,73 @@ test.describe('Touch targets', () => {
     await page.getByRole('button', { name: /yes, these values are right/i }).click();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
-    await page
-      .getByRole('region', { name: 'Log food' })
-      .getByRole('button', { name: 'Photo' })
-      .click();
-    await expectTouchTargets(page, 'Composer / photo');
+    const box = await openAdd(page, 'Photo', 'Lunch');
+    await expectTouchTargets(page, 'Add box / photo sources');
     await page.getByLabel('Existing photo file').setInputFiles(photo);
     await page.getByRole('img', { name: 'Selected photo' }).waitFor();
-    await expectTouchTargets(page, 'Photo step (selected)');
-    await page.getByRole('button', { name: 'Take photo' }).click();
+    await expectTouchTargets(page, 'Photo step (selected, with notes)');
+    await box.getByRole('button', { name: 'Remove photo' }).click();
+    await box.getByRole('button', { name: 'Camera' }).click();
     await page.getByLabel('Camera preview').waitFor();
     await expectTouchTargets(page, 'Photo step (live camera)');
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect.poll(() => liveTrackCount(page)).toBe(0);
-    await page.getByRole('button', { name: 'Manual' }).click();
-    await expectTouchTargets(page, 'Composer / manual');
-    await page.getByRole('button', { name: 'Describe' }).click();
+    await box.getByRole('button', { name: 'Back' }).click();
+    await box.getByRole('button', { name: 'Manual', exact: true }).click();
+    await expectTouchTargets(page, 'Add box / manual');
+    await box.getByRole('button', { name: 'Back' }).click();
+    await box.getByRole('button', { name: 'Description', exact: true }).click();
+    await expectTouchTargets(page, 'Add box / description');
+    await box.getByRole('button', { name: 'Back' }).click();
+    await box.getByRole('button', { name: 'Recent meals', exact: true }).click();
+    await expectTouchTargets(page, 'Add box / recent meals');
+    await box.getByRole('list', { name: 'Recent lunch' }).getByRole('button', { name: /banana/i }).click();
+    await expectTouchTargets(page, 'Add box / re-add');
+    await box.getByRole('button', { name: 'Cancel' }).click();
+    await box.getByRole('button', { name: 'Close' }).click();
 
-    // Today with an entry, and the entry editor.
-    await expectTouchTargets(page, 'Today (with entries)');
-    await page
-      .getByRole('list', { name: /entries/i })
-      .getByRole('button', { name: /banana/i })
-      .click();
+    // The Log tab with an entry, and the entry editor.
+    await tab(page, 'Log').click();
+    await expectTouchTargets(page, 'Log (with entries)');
+    await entries(page).getByRole('button', { name: /banana/i }).click();
     await expectTouchTargets(page, 'Entry editor');
     await page.getByRole('button', { name: /^delete$/i }).click();
     await expectTouchTargets(page, 'Entry editor / delete');
     await page.getByRole('button', { name: /keep/i }).click();
     await page.getByRole('button', { name: /^cancel$/i }).click();
+    await page.getByRole('button', { name: 'Previous day' }).click();
+    await expectTouchTargets(page, 'Log / an earlier day');
 
-    // Quick-pick re-log on Today (feature 004).
-    await page
-      .getByRole('group', { name: 'Recent foods' })
-      .getByRole('button', { name: 'Banana' })
-      .click();
-    await expectTouchTargets(page, 'Today / quick-pick re-log');
-    await page
-      .getByRole('region', { name: 'Log food' })
-      .getByRole('button', { name: 'Cancel' })
-      .click();
+    // One-tap re-log, and its Undo.
+    await tab(page, 'Add food').click();
+    await composer(page).getByRole('button', { name: /^Lunch/ }).click();
+    await composer(page).getByRole('group', { name: 'Recent lunch' }).getByRole('button', { name: /banana/i }).click();
+    await expectTouchTargets(page, 'Toast with Undo');
 
-    // Recent, history, goal.
-    await page.getByRole('button', { name: 'More recent foods' }).click();
-    await expectTouchTargets(page, 'Recent');
+    // Trends, More and the screens under it.
+    await tab(page, 'Trends').click();
+    await expectTouchTargets(page, 'Trends');
+    await tab(page, 'More').click();
+    await expectTouchTargets(page, 'More');
+    await openFromMore(page, 'Recent foods');
+    await expectTouchTargets(page, 'Recent foods');
     await page
       .getByRole('list', { name: /recent foods/i })
       .getByRole('button', { name: /banana/i })
       .click();
-    await expectTouchTargets(page, 'Recent / re-log');
+    await expectTouchTargets(page, 'Recent foods / re-log');
     await page.getByRole('button', { name: /back to list/i }).click();
     await page.getByRole('button', { name: /← back/i }).click();
 
-    await page.getByRole('button', { name: /previous days/i }).click();
-    await expectTouchTargets(page, 'Previous days');
-    await page.getByRole('button', { name: /← back/i }).click();
-
+    await tab(page, 'Today').click();
     await page.getByRole('button', { name: /set a protein goal/i }).click();
-    await expectTouchTargets(page, 'Protein goal');
+    await expectTouchTargets(page, 'Goals');
   });
 });
 
 /** Logs a meal of several foods from the manual form (feature 009), checking each view on the way if asked. */
 async function logMeal(page: Page, foods: string[], check?: (view: string) => Promise<void>) {
-  const box = page.getByRole('region', { name: 'Log food' });
-  await box.getByRole('button', { name: 'Manual' }).click();
+  const box = await openAdd(page, 'Manual', 'Lunch');
   for (const [index, name] of foods.entries()) {
     await box.getByLabel('Food name').fill(name);
     await box.getByLabel('Amount').fill('100');
@@ -155,7 +172,7 @@ async function logMeal(page: Page, foods: string[], check?: (view: string) => Pr
     if (index === 1) await check?.('Manual / food list');
   }
   await box.getByRole('button', { name: /^save$/i }).click();
-  await expect(page.getByRole('list', { name: /entries/i })).toContainText(foods.join(', '));
+  await expect(entries(page)).toContainText(foods.join(', '));
 }
 
 // Feature 009 T069: the meal views meet the same minimum.
@@ -163,24 +180,25 @@ test('the meal views meet the 44×44 px minimum', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
   await logMeal(page, ['Rice', 'Beans', 'Salsa'], (view) => expectTouchTargets(page, view));
-  await expectTouchTargets(page, 'Today with recent meals');
+  await expectTouchTargets(page, 'Log with a meal');
 
-  await page
-    .getByRole('group', { name: 'Recent meals' })
+  const box = await openAdd(page, 'Recent meals', 'Lunch');
+  await box
+    .getByRole('list', { name: 'Recent lunch' })
     .getByRole('button', { name: /Rice, Beans, Salsa/ })
     .click();
   await expectTouchTargets(page, 'Re-add sheet');
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await box.getByRole('button', { name: 'Cancel' }).click();
+  await box.getByRole('button', { name: 'Close' }).click();
 
-  await page
-    .getByRole('list', { name: /entries/i })
+  await entries(page)
     .getByRole('button', { name: /Rice, Beans, Salsa/ })
     .click();
   await expectTouchTargets(page, 'Meal editor');
   await page.getByRole('button', { name: 'Edit Rice' }).click();
   await expectTouchTargets(page, 'Meal editor / editing a food');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Add food' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Add food' }).click();
   await expectTouchTargets(page, 'Meal editor / add food');
   await page
     .getByRole('group', { name: 'New food' })

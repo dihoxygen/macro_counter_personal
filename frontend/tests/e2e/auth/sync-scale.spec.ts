@@ -1,4 +1,5 @@
 import { expect, test } from '../test';
+import { openFromMore } from '../helpers';
 import { adminSql } from './db';
 import { logManually } from './flows';
 import { anotherDevice, entryList, newAccount, SYNC_TIMEOUT, waitForSynced } from './sync';
@@ -38,8 +39,7 @@ test('a new device, trends and export keep their promises with a year of data', 
   expect(Date.now() - trendsStarted, '90 days of trends open within 2 s (SC-008)').toBeLessThan(2_000);
   await expect(rows.last()).toContainText('2100 kcal');
 
-  await device.page.getByRole('button', { name: /back/i }).click();
-  await device.page.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(device.page, 'Account');
   const exportStarted = Date.now();
   const [download] = await Promise.all([
     device.page.waitForEvent('download'),

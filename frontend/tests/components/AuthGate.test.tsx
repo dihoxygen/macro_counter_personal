@@ -256,8 +256,11 @@ describe('AuthGate', () => {
       </AuthGate>,
       { auth, estimateFromText: vi.fn(async () => estimateOf(bananaItem)) as never },
     );
-    const composer = await screen.findByRole('region', { name: 'Log food' });
-    await user.type(within(composer).getByLabelText('What did you eat?'), 'banana{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Add food' }));
+    const box = screen.getByRole('dialog', { name: 'Add food' });
+    await user.click(within(box).getByRole('button', { name: /^Lunch/ }));
+    await user.click(within(box).getByRole('button', { name: 'Description' }));
+    await user.type(within(box).getByLabelText('What did you eat?'), 'banana{Enter}');
     expect(await screen.findByRole('region', { name: 'Review estimate' })).toBeInTheDocument();
 
     act(() => {
@@ -270,7 +273,9 @@ describe('AuthGate', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
     await user.type(await screen.findByLabelText('Authenticator code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Verify' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /sign in again/i })).toBeNull(),
+    );
 
     const card = screen.getByRole('region', { name: 'Review estimate' });
     expect(within(card).getByRole('group', { name: 'Banana' })).toBeInTheDocument();

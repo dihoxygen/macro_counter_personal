@@ -8,8 +8,7 @@ import type { NewEntry } from '../../src/data/repositories';
 import { EntryHistory } from '../../src/features/today/EntryHistory';
 import { EntryEditor } from '../../src/features/today/EntryEditor';
 import { RecentlyDeleted } from '../../src/features/today/RecentlyDeleted';
-import { TodayScreen } from '../../src/features/today/TodayScreen';
-import { DayLog } from '../../src/features/today/DayLog';
+import { LogView } from '../../src/features/log/LogView';
 import { createTestServices, renderWithServices } from './testServices';
 
 const now = new Date(2026, 10, 4, 12, 0);
@@ -188,11 +187,11 @@ describe('RecentlyDeleted', () => {
     expect(await services.entries.get(entry.id)).toBeDefined();
   });
 
-  it('appears on Today after a delete', async () => {
+  it('appears on the Log after a delete', async () => {
     const user = userEvent.setup();
     const services = await setup();
     await services.entries.create(banana);
-    await renderWithServices(<TodayScreen onNavigate={() => undefined} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
 
     await user.click(await screen.findByRole('button', { name: /banana/i }));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
@@ -201,12 +200,12 @@ describe('RecentlyDeleted', () => {
     expect(await screen.findByRole('button', { name: /recently deleted/i })).toBeInTheDocument();
   });
 
-  it('is on the history day view too', async () => {
+  it('is on the Log for its day', async () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
     await services.entries.delete(entry.id);
 
-    await renderWithServices(<DayLog dayKey={DAY} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
 
     expect(await screen.findByRole('button', { name: /recently deleted/i })).toBeInTheDocument();
   });
@@ -214,7 +213,7 @@ describe('RecentlyDeleted', () => {
   it('refreshes when another device deletes something', async () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
-    await renderWithServices(<DayLog dayKey={DAY} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
     await screen.findByText(/banana/i);
 
     await services.entries.delete(entry.id);
