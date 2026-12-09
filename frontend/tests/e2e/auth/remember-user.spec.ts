@@ -1,5 +1,6 @@
 import { type Browser, type Page, type TestInfo } from '@playwright/test';
 import { expect, test } from '../test';
+import { openFromMore } from '../helpers';
 import { invite, uniqueUsername } from './db';
 import { completeSetup, nextCode, PASSWORD, signIn, signOut } from './flows';
 
@@ -124,7 +125,7 @@ test('"Sign out everywhere" on another browser ends remembering here', async ({
   const other = await otherBrowser(browser, testInfo);
   await signIn(other, username, PASSWORD, nextCode(key, 2));
   await expect(today(other)).toBeVisible();
-  await other.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(other, 'Account');
   await other.getByRole('button', { name: 'Sign out everywhere' }).click();
   await expect(other.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await other.context().close();

@@ -29,6 +29,11 @@ export interface EntryRepository {
    * from the 365 days up to `today`, at most `limit`.
    */
   listRecentMeals(today: DayKey, limit: number): Promise<LogEntry[]>;
+  /**
+   * Interface cleanup (010): entries of one meal category, one food or many, newest first, one per distinct meal
+   * (the newest copy), from the 365 days up to `today`, at most `limit`.
+   */
+  listRecentForMeal(today: DayKey, mealCategory: MealCategory, limit: number): Promise<LogEntry[]>;
   update(id: string, patch: EntryPatch): Promise<LogEntry>;
   delete(id: string): Promise<void>;
 }

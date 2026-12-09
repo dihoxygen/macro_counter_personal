@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EstimateError, type Estimate } from '../../src/api/estimates';
 import type { Services } from '../../src/app/services';
-import { TodayScreen } from '../../src/features/today/TodayScreen';
+import App from '../../src/App';
 import { describeCameraError } from '../../src/media/camera';
 import { PhotoDecodeError } from '../../src/media/reencodePhoto';
 import { toDayKey } from '../../src/domain/days';
@@ -21,7 +21,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Feature 004: ported from AddFoodPhoto.test.tsx. The photo step now lives in the composer on Today.
+// Feature 004: ported from AddFoodPhoto.test.tsx. The photo step now lives in the add box (010): first where the
+// photo comes from (Camera or Browse files on a desktop), then the photo with its notes and Estimate.
 async function setup(
   estimateFromPhoto: (
     photo: Blob,
@@ -32,20 +33,20 @@ async function setup(
   overrides: Partial<Services> = {},
 ) {
   const user = userEvent.setup();
-  const rendered = await renderWithServices(<TodayScreen onNavigate={vi.fn()} />, {
+  const rendered = await renderWithServices(<App />, {
     estimateFromPhoto: vi.fn(estimateFromPhoto),
     reencodePhoto: vi.fn(reencodePhoto),
     ...overrides,
   });
-  const composer = await screen.findByRole('region', { name: 'Log food' });
-  await user.click(within(composer).getByRole('button', { name: 'Photo' }));
+  await user.click(await screen.findByRole('button', { name: 'Add food' }));
+  const dialog = screen.getByRole('dialog', { name: 'Add food' });
+  await user.click(within(dialog).getByRole('button', { name: /^Lunch/ }));
+  await user.click(within(dialog).getByRole('button', { name: 'Photo' }));
+  const composer = screen.getByRole('region', { name: 'Log food' });
   return { user, composer, ...rendered };
 }
 
-const pressed = (composer: HTMLElement, name: string) =>
-  within(within(composer).getByRole('group', { name: 'Entry method' })).getByRole('button', {
-    name,
-  });
+const heading = (name: string) => screen.getByRole('heading', { level: 2, name });
 
 const libraryInput = () => screen.getByLabelText('Existing photo file');
 const cameraAppInput = () => screen.getByLabelText('Camera app photo file');
@@ -57,7 +58,7 @@ async function pickLibraryPhoto(user: User, file = photoFile()) {
 
 async function choosePhoto(user: User, note?: string) {
   await pickLibraryPhoto(user);
-  if (note) await user.type(screen.getByLabelText(/note/i), note);
+  if (note) await user.type(screen.getByLabelText(/notes for the estimate/i), note);
   await user.click(screen.getByRole('button', { name: /estimate/i }));
 }
 
@@ -67,24 +68,24 @@ function spyOnInputClicks() {
 }
 
 describe('Composer photo: sources (feature 002)', () => {
-  it('offers Take photo and Choose existing photo without touching the camera (FR-001, FR-008)', async () => {
+  it('offers Camera and Browse files without touching the camera (FR-001, FR-008)', async () => {
     const { services } = await setup(async () => estimateOf(eggItem));
-    expect(screen.getByRole('button', { name: 'Take photo' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Camera' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible();
     expect(services.camera.start).not.toHaveBeenCalled();
   });
 
-  it('Take photo waits for camera detection; Choose existing photo does not', async () => {
+  it('Camera waits for camera detection; Browse files does not', async () => {
     let detected!: (support: 'live') => void;
     const camera = new FakeCameraService();
     camera.detectSupport.mockReturnValueOnce(new Promise((resolve) => (detected = resolve)));
     await setup(async () => estimateOf(eggItem), undefined, { camera });
 
-    expect(screen.getByRole('button', { name: 'Take photo' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Camera' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeEnabled();
     detected('live');
     await vi.waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Camera' })).toBeEnabled(),
     );
   });
 
@@ -92,7 +93,7 @@ describe('Composer photo: sources (feature 002)', () => {
     const camera = new FakeCameraService();
     camera.detectSupport.mockRejectedValueOnce(new Error('boom'));
     await setup(async () => estimateOf(eggItem), undefined, { camera });
-    expect(await screen.findByText("Opens your device's camera app.")).toBeVisible();
+    expect(await screen.findByText("Camera opens your device's camera app.")).toBeVisible();
   });
 
   it('the library input has no capture attribute; the camera-app input does (FR-002)', async () => {
@@ -116,21 +117,21 @@ describe('Composer photo: sources (feature 002)', () => {
     expect(services.reencodePhoto).toHaveBeenCalledExactlyOnceWith(first);
   });
 
-  it('Choose existing photo opens the library input', async () => {
+  it('Browse files opens the library input', async () => {
     const { user } = await setup(async () => estimateOf(eggItem));
     const clicks = spyOnInputClicks();
-    await user.click(screen.getByRole('button', { name: 'Choose existing photo' }));
+    await user.click(screen.getByRole('button', { name: 'Browse files' }));
     expect(clicks.mock.contexts).toContain(libraryInput());
     expect(clicks.mock.contexts).not.toContain(cameraAppInput());
   });
 
-  it('without a live camera, Take photo opens the camera app input and says so (FR-004)', async () => {
+  it('without a live camera, Camera opens the camera app input and says so (FR-004)', async () => {
     const { user } = await setup(async () => estimateOf(eggItem), undefined, {
       camera: new FakeCameraService({ support: 'camera-app' }),
     });
-    expect(await screen.findByText("Opens your device's camera app.")).toBeVisible();
+    expect(await screen.findByText("Camera opens your device's camera app.")).toBeVisible();
     const clicks = spyOnInputClicks();
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     expect(clicks.mock.contexts).toContain(cameraAppInput());
     expect(clicks.mock.contexts).not.toContain(libraryInput());
   });
@@ -166,29 +167,19 @@ describe('Composer photo: sources (feature 002)', () => {
     expect(await screen.findByRole('img', { name: 'Selected photo' })).toBeVisible();
   });
 
-  it('with a library photo: Replace photo and Take photo are offered; Remove photo empties the step (FR-010)', async () => {
-    const { user, services } = await setup(async () => estimateOf(eggItem));
+  it('with a photo: shows it with Remove photo and the notes; Remove photo brings the sources back (FR-010)', async () => {
+    const { user } = await setup(async () => estimateOf(eggItem));
+    expect(screen.queryByRole('button', { name: /estimate/i })).not.toBeInTheDocument();
     await pickLibraryPhoto(user);
 
-    expect(screen.getByRole('button', { name: 'Replace photo' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Take photo' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Choose existing photo' })).not.toBeInTheDocument();
+    expect(heading('Anything Claude should know?')).toBeInTheDocument();
+    expect(screen.getByLabelText(/notes for the estimate/i)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Browse files' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove photo' }));
     expect(screen.queryByRole('img', { name: 'Selected photo' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /estimate/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose or take a photo first.');
-    expect(services.estimateFromPhoto).not.toHaveBeenCalled();
-  });
-
-  it('with a camera-app photo: Retake and Choose existing photo are offered', async () => {
-    const { user } = await setup(async () => estimateOf(eggItem), undefined, {
-      camera: new FakeCameraService({ support: 'camera-app' }),
-    });
-    await user.upload(cameraAppInput(), photoFile());
-    await screen.findByRole('img', { name: 'Selected photo' });
-    expect(screen.getByRole('button', { name: 'Retake' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible();
+    expect(heading('Add a photo')).toBeInTheDocument();
   });
 
   it('a cancelled picker changes nothing and shows no error (US1 AS5)', async () => {
@@ -196,7 +187,7 @@ describe('Composer photo: sources (feature 002)', () => {
     await user.upload(libraryInput(), []);
     expect(services.reencodePhoto).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible();
   });
 
   it('a photo that cannot be decoded is rejected at selection; nothing is sent (FR-012)', async () => {
@@ -211,20 +202,17 @@ describe('Composer photo: sources (feature 002)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       "This photo couldn't be used. Choose another photo.",
     );
-    expect(screen.getByRole('button', { name: 'Take photo' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Camera' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible();
     expect(services.estimateFromPhoto).not.toHaveBeenCalled();
   });
 
-  it('disables the sources while an estimate is loading', async () => {
+  it('disables the file inputs while an estimate is loading', async () => {
     const pending = pendingUntilAborted();
     const { user } = await setup((_photo, _note, signal) => pending.fn(null, signal));
     await choosePhoto(user);
 
     await screen.findByRole('status');
-    expect(screen.getByRole('button', { name: 'Replace photo' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Take photo' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeDisabled();
     expect(libraryInput()).toBeDisabled();
     expect(cameraAppInput()).toBeDisabled();
   });
@@ -232,8 +220,9 @@ describe('Composer photo: sources (feature 002)', () => {
 
 describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', () => {
   it('keeps the note field at up to 300 characters', async () => {
-    await setup(async () => estimateOf(eggItem));
-    expect(screen.getByLabelText(/note/i)).toHaveAttribute('maxLength', '300');
+    const { user } = await setup(async () => estimateOf(eggItem));
+    await pickLibraryPhoto(user);
+    expect(screen.getByLabelText(/notes for the estimate/i)).toHaveAttribute('maxLength', '300');
   });
 
   it('sends the re-encoded photo and the note', async () => {
@@ -326,12 +315,13 @@ describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', (
     expect(vi.mocked(services.estimateFromPhoto).mock.calls[1]![0]).toBe(reencoded);
     expect(services.reencodePhoto).toHaveBeenCalledTimes(1);
     await user.click(await screen.findByRole('button', { name: /describe in text/i }));
-    expect(pressed(composer, 'Describe')).toHaveAttribute('aria-pressed', 'true');
+    expect(heading('Describe your lunch')).toBeInTheDocument();
 
-    await user.click(pressed(composer, 'Photo'));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(within(composer).getByRole('button', { name: 'Photo' }));
     await user.click(screen.getByRole('button', { name: /estimate/i }));
     await user.click(await screen.findByRole('button', { name: /enter manually/i }));
-    expect(pressed(composer, 'Manual')).toHaveAttribute('aria-pressed', 'true');
+    expect(heading('Enter manually')).toBeInTheDocument();
   });
 
   it.each(['image_too_large', 'unsupported_media_type'] as const)(
@@ -346,10 +336,11 @@ describe('Composer photo: estimate flow (unchanged from feature 001, FR-016)', (
     },
   );
 
-  it('asks for a photo before estimating', async () => {
+  it('offers Estimate only once there is a photo', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem));
-    await user.click(screen.getByRole('button', { name: /estimate/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose or take a photo first.');
+    expect(screen.queryByRole('button', { name: /estimate/i })).not.toBeInTheDocument();
+    await pickLibraryPhoto(user);
+    expect(screen.getByRole('button', { name: /estimate/i })).toBeEnabled();
     expect(services.estimateFromPhoto).not.toHaveBeenCalled();
   });
 });
@@ -364,22 +355,21 @@ describe('Composer photo: live camera (feature 002 US2)', () => {
   it('Take photo opens the in-app preview instead of a file input', async () => {
     const { user } = await setup(async () => estimateOf(eggItem), undefined, live());
     const clicks = spyOnInputClicks();
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     expect(await screen.findByLabelText('Camera preview')).toBeInTheDocument();
     expect(clicks).not.toHaveBeenCalled();
   });
 
-  it('a snapshot becomes the selected photo with Retake, and the camera is off', async () => {
+  it('a snapshot becomes the selected photo, and the camera is off', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem), undefined, live());
     const camera = services.camera as FakeCameraService;
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByLabelText('Camera preview');
     await user.click(screen.getByRole('button', { name: 'Take snapshot' }));
 
     expect(await screen.findByRole('img', { name: 'Selected photo' })).toBeVisible();
     const snapshot = await camera.sessions[0]!.snapshot.mock.results[0]!.value;
     expect(services.reencodePhoto).toHaveBeenCalledExactlyOnceWith(snapshot);
-    expect(screen.getByRole('button', { name: 'Retake' })).toBeVisible();
     expect(camera.liveSessions()).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: /estimate/i }));
@@ -390,19 +380,33 @@ describe('Composer photo: live camera (feature 002 US2)', () => {
     );
   });
 
-  it('Retake restarts the camera; cancelling it keeps the previous photo', async () => {
+  it('Retake, offered only for a snapshot, starts the camera again in one tap', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem), undefined, live());
     const camera = services.camera as FakeCameraService;
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await user.click(await screen.findByRole('button', { name: 'Take snapshot' }));
     await screen.findByRole('img', { name: 'Selected photo' });
 
     await user.click(screen.getByRole('button', { name: 'Retake' }));
+    expect(await screen.findByLabelText('Camera preview')).toBeInTheDocument();
+    expect(camera.start).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('img', { name: 'Selected photo' })).not.toBeInTheDocument();
+  });
+
+  it('Remove photo, then Camera, starts the camera again; cancelling it leaves no photo', async () => {
+    const { user, services } = await setup(async () => estimateOf(eggItem), undefined, live());
+    const camera = services.camera as FakeCameraService;
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
+    await user.click(await screen.findByRole('button', { name: 'Take snapshot' }));
+    await screen.findByRole('img', { name: 'Selected photo' });
+
+    await user.click(screen.getByRole('button', { name: 'Remove photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByLabelText('Camera preview');
     expect(camera.start).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.getByRole('img', { name: 'Selected photo' })).toBeVisible();
+    expect(screen.queryByRole('img', { name: 'Selected photo' })).not.toBeInTheDocument();
     expect(camera.liveSessions()).toEqual([]);
   });
 
@@ -412,14 +416,14 @@ describe('Composer photo: live camera (feature 002 US2)', () => {
       startError: describeCameraError(new DOMException('x', 'SecurityError')),
     });
     const { user } = await setup(async () => estimateOf(eggItem), undefined, { camera });
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByRole('alert');
 
     const clicks = spyOnInputClicks();
     await user.click(screen.getByRole('button', { name: 'Use camera app' }));
     expect(clicks.mock.contexts).toEqual([cameraAppInput()]);
 
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByRole('alert');
     clicks.mockClear();
     await user.click(screen.getByRole('button', { name: 'Choose existing photo' }));
@@ -430,37 +434,37 @@ describe('Composer photo: live camera (feature 002 US2)', () => {
 
   it('a file chosen while the camera view is open replaces it and turns the camera off', async () => {
     const { user, services } = await setup(async () => estimateOf(eggItem), undefined, live());
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByLabelText('Camera preview');
     await pickLibraryPhoto(user);
     expect(screen.queryByLabelText('Camera preview')).not.toBeInTheDocument();
     expect((services.camera as FakeCameraService).liveSessions()).toEqual([]);
   });
 
-  it('keeps the note and Estimate disabled while the camera is open', async () => {
+  it('shows no notes or Estimate while the camera is open', async () => {
     const { user } = await setup(async () => estimateOf(eggItem), undefined, live());
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByLabelText('Camera preview');
-    expect(screen.getByLabelText(/note/i)).toBeDisabled();
-    expect(screen.getByRole('button', { name: /estimate/i })).toBeDisabled();
+    expect(screen.queryByLabelText(/notes for the estimate/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /estimate/i })).not.toBeInTheDocument();
   });
 
-  it('switching to another entry mode turns the camera off (FR-007)', async () => {
+  it('going Back to another way of adding turns the camera off (FR-007)', async () => {
     const camera = new FakeCameraService({ support: 'live' });
-    const { user, composer } = await setup(async () => estimateOf(eggItem), undefined, { camera });
-    await user.click(screen.getByRole('button', { name: 'Take photo' }));
+    const { user } = await setup(async () => estimateOf(eggItem), undefined, { camera });
+    await user.click(screen.getByRole('button', { name: 'Camera' }));
     await screen.findByLabelText('Camera preview');
     expect(camera.liveSessions()).toHaveLength(1);
 
-    await user.click(pressed(composer, 'Describe'));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(camera.liveSessions()).toEqual([]);
   });
 
-  it('without a camera, Take photo is disabled with the reason; the library still works (P13)', async () => {
+  it('without a camera, Camera is disabled with the reason; the library still works (P13)', async () => {
     const { user } = await setup(async () => estimateOf(eggItem), undefined, {
       camera: new FakeCameraService({ support: 'no-camera' }),
     });
-    const take = await screen.findByRole('button', { name: 'Take photo' });
+    const take = await screen.findByRole('button', { name: 'Camera' });
     await vi.waitFor(() => expect(take).toBeDisabled());
     expect(take).toHaveAccessibleDescription('No camera found on this device.');
     await pickLibraryPhoto(user);

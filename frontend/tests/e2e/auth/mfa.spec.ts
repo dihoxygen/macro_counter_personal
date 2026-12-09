@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../test';
+import { openFromMore } from '../helpers';
 import { invite, uniqueUsername } from './db';
 import { completeSetup, nextCode, PASSWORD, SIGN_IN_FAILED, signIn } from './flows';
 
@@ -13,7 +14,7 @@ async function setUpAndSignOut(
   const username = uniqueUsername(`${project.replace('auth-', '')}${suffix}`);
   await page.goto('/');
   const key = await completeSetup(page, username, invite(username));
-  await page.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(page, 'Account');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   return { username, key };

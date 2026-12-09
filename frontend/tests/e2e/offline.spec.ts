@@ -1,5 +1,5 @@
 import { expect, test } from './test';
-import { composer } from './helpers';
+import { composer, entries, entryRows, openAdd, tab } from './helpers';
 
 // Runs against the production build (`vite preview`), where the service worker is active.
 // No /api mocks here: offline, every /api call genuinely fails (Principle III).
@@ -72,12 +72,14 @@ test('the app works offline: Today, history and manual entry; AI shows as unavai
   // Today loads from the cache.
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
 
-  // Manual entry still works in the composer; AI entry is reported as unavailable (feature 004, FR-010).
-  const box = composer(page);
+  // Manual entry still works in the add box; AI entry is reported as unavailable (feature 010, FR-010).
+  const box = await openAdd(page, undefined, 'Lunch');
   await expect(
     box.getByText('Sign in or reconnect to use AI lookup. You can still enter the food manually.'),
   ).toBeVisible();
-  await expect(box.getByRole('button', { name: 'Describe' })).toBeDisabled();
+  await expect(box.getByRole('button', { name: 'Description', exact: true })).toBeDisabled();
+  await expect(box.getByRole('button', { name: 'Photo', exact: true })).toBeDisabled();
+  await box.getByRole('button', { name: 'Manual', exact: true }).click();
   await box.getByLabel('Food name').fill('Boiled egg');
   await box.getByLabel('Amount').fill('50');
   await box.getByLabel('Calories (kcal)').fill('78');
@@ -85,24 +87,25 @@ test('the app works offline: Today, history and manual entry; AI shows as unavai
   await box.getByLabel('Carbs (g)').fill('0.6');
   await box.getByLabel('Fat (g)').fill('5.3');
   await box.getByRole('button', { name: /^save$/i }).click();
-  await expect(page.getByRole('list', { name: /entries/i })).toContainText('Boiled egg');
+  await expect(entries(page)).toContainText('Boiled egg');
 
-  // A quick-pick re-log works offline too (quickstart Q11).
-  await box
-    .getByRole('group', { name: 'Recent foods' })
-    .getByRole('button', { name: 'Boiled egg' })
+  // A one-tap re-log works offline too (quickstart Q11).
+  await openAdd(page, undefined, 'Lunch');
+  await composer(page)
+    .getByRole('group', { name: 'Recent lunch' })
+    .getByRole('button', { name: /Boiled egg/ })
     .click();
-  await box.getByRole('button', { name: /^log$/i }).click();
-  await expect(page.getByRole('list', { name: /entries/i }).getByRole('listitem')).toHaveCount(2);
+  await expect(entryRows(page)).toHaveCount(2);
 
   // SC-006 / FR-018: nothing was requested from a third-party server, fonts included.
   const origin = new URL(page.url()).origin;
   expect(requested.filter((url) => new URL(url).origin !== origin)).toEqual([]);
 
-  // History works offline.
-  await page.getByRole('button', { name: /previous days/i }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /previous days/i })).toBeVisible();
-  await expect(page.getByText(/nothing logged/i)).toBeVisible();
+  // Earlier days work offline.
+  await tab(page, 'Log').click();
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(page.getByRole('region', { name: 'Day totals' })).toBeVisible();
+  await expect(entryRows(page)).toHaveCount(0);
 });
 
 test('the service worker never serves /api from the cache', async ({ page, context }) => {

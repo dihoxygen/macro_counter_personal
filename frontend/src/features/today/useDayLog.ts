@@ -4,6 +4,7 @@ import type { CalorieGoal, LogEntry, ProteinGoal } from '../../data/records';
 import { goalForDay } from '../../domain/goals';
 import { entryTotal, sumMacros } from '../../domain/nutrition/totals';
 import type { DayKey } from '../../domain/types';
+import { useDataChanges } from '../shared/useDataChanges';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
 
 /**
@@ -20,6 +21,8 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
   const [notice, setNotice] = useState<string | null>(null);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const remote = useRemoteChanges('entry', 'goal', 'calorieGoal');
+  // Any write reloads the day, local ones too, such as Undo from a confirmation (010).
+  const anyChange = useDataChanges('any', 'entry', 'goal', 'calorieGoal');
   const selectedId = selected?.id;
 
   // Unsaved edits stay when an open entry changes elsewhere; saving resolves that like any edit (contracts/ui-sync.md).
@@ -52,7 +55,7 @@ export function useDayLog(dayKey: DayKey, refreshKey = 0) {
     return () => {
       active = false;
     };
-  }, [services, dayKey, version, refreshKey, remote]);
+  }, [services, dayKey, version, refreshKey, anyChange]);
 
   return {
     entries,

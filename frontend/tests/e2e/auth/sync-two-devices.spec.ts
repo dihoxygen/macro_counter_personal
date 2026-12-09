@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../test';
+import { composer, openFromMore, tab } from '../helpers';
 import { adminSql, invite, uniqueUsername } from './db';
 import {
   completeSetup,
@@ -15,12 +16,13 @@ import {
   changeAmount,
   deleteEntry,
   entryList,
+  entryRows,
   logMealManually,
   newAccount,
   newDevice,
   openEntry,
   readDownload,
-  recentMeals,
+  recentLunch,
   seedV1Device,
   signInOn,
   SYNC_TIMEOUT,
@@ -52,6 +54,7 @@ test.describe('the same log on every device (US1)', () => {
     await expect(entryList(b.page)).not.toContainText('Banana', { timeout: SYNC_TIMEOUT });
 
     await b.page.reload();
+    await tab(b.page, 'Log').click();
     await expect(entryList(b.page)).toContainText('Oats');
     await expect(entryList(b.page)).not.toContainText('Banana');
 
@@ -71,7 +74,7 @@ test.describe('the same log on every device (US1)', () => {
       { timeout: SYNC_TIMEOUT },
     );
 
-    await b.page.getByRole('button', { name: 'Goal settings' }).click();
+    await openFromMore(b.page, 'Goals');
     await expect(
       b.page.getByRole('form', { name: /calorie goal/i }).getByLabel(/daily calorie goal/i),
     ).toHaveValue('2200');
@@ -122,10 +125,9 @@ test('existing data merges on the first sync, with nothing lost or doubled (US2)
     await expect(entryList(page)).toContainText('From device A', { timeout: SYNC_TIMEOUT * 2 });
     await expect(entryList(page)).toContainText('From device B', { timeout: SYNC_TIMEOUT * 2 });
     await expect(entryList(page).getByRole('button', { name: /greek yogurt/i })).toHaveCount(1);
+    await openFromMore(page, 'Recent foods');
     await expect(
-      page
-        .getByRole('group', { name: 'Recent foods' })
-        .getByRole('button', { name: 'Greek yogurt' }),
+      page.getByRole('list', { name: /recent foods/i }).getByRole('button', { name: /greek yogurt/i }),
     ).toHaveCount(1);
   }
   expect(
@@ -173,11 +175,12 @@ test.describe('offline (US3)', () => {
     await logManually(a.page, 'Skyr', 11);
     await a.context.setOffline(true);
 
-    const quickPick = a.page
-      .getByRole('group', { name: 'Recent foods' })
-      .getByRole('button', { name: 'Skyr' });
-    await quickPick.click(); // 1
-    await a.page.getByRole('button', { name: 'Log', exact: true }).click(); // 2
+    await tab(a.page, 'Add food').click(); // 1
+    await composer(a.page).getByRole('button', { name: /^Lunch/ }).click(); // 2
+    await composer(a.page)
+      .getByRole('group', { name: 'Recent lunch' })
+      .getByRole('button', { name: /Skyr/ })
+      .click(); // 3
 
     await expect(entryList(a.page).getByRole('button', { name: /skyr/i })).toHaveCount(2);
   });
@@ -190,7 +193,7 @@ test.describe('offline (US3)', () => {
 
     await a.context.setOffline(true);
     await logManually(a.page, 'Secret snack', 3);
-    await a.page.getByRole('button', { name: 'Account' }).click();
+    await openFromMore(a.page, 'Account');
     await a.page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(a.page.getByText(/1 change hasn't synced yet/i)).toBeVisible();
     await expect(a.page.getByText(/reconnect before you can sign out/i)).toBeVisible();
@@ -198,7 +201,7 @@ test.describe('offline (US3)', () => {
     // Cancelling is the only way out while offline: signing out needs the server.
     await a.page.getByRole('button', { name: 'Cancel' }).click();
     await a.context.setOffline(false);
-    await a.page.getByRole('button', { name: /back/i }).click();
+    await a.page.getByRole('button', { name: /← back/i }).click();
 
     await expect(entryList(b.page)).toContainText('Secret snack', { timeout: SYNC_TIMEOUT });
   });
@@ -212,7 +215,7 @@ test.describe('your own data (US4)', () => {
     await changeAmount(a.page, /lentils/i, '150');
     await waitForSynced(a.page);
 
-    await a.page.getByRole('button', { name: 'Account' }).click();
+    await openFromMore(a.page, 'Account');
     const [download] = await Promise.all([
       a.page.waitForEvent('download'),
       a.page.getByRole('button', { name: 'Export my data' }).click(),
@@ -229,7 +232,7 @@ test.describe('your own data (US4)', () => {
     await friend.page.goto('/');
     const other = uniqueUsername('exother');
     await completeSetup(friend.page, other, invite(other));
-    await friend.page.getByRole('button', { name: 'Account' }).click();
+    await openFromMore(friend.page, 'Account');
     const [theirs] = await Promise.all([
       friend.page.waitForEvent('download'),
       friend.page.getByRole('button', { name: 'Export my data' }).click(),
@@ -270,6 +273,7 @@ test('a tab left open never takes in the data of the next person on that browser
   await newTab.goto('/');
   await signOut(newTab);
   await signIn(newTab, second.username, PASSWORD, nextCode(second.setupKey, second.nextStep()));
+  await tab(newTab, 'Log').click();
   await expect(entryList(newTab)).toContainText('Private dinner', { timeout: SYNC_TIMEOUT });
 
   // The old tab syncs again, as it would on coming back into view.
@@ -307,12 +311,12 @@ test('a meal change shows in the same group on the other device (US5)', async ({
   await a.page.getByRole('combobox', { name: 'Meal' }).selectOption('dinner');
   await a.page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toBeVisible({
-    timeout: SYNC_TIMEOUT,
-  });
+  // Every meal has a heading on today's log (feature 010), so wait for Dinner's subtotal, and Lunch to empty.
   await expect(entryList(b.page).getByRole('heading', { name: /dinner/i })).toContainText(
     '200 kcal',
+    { timeout: SYNC_TIMEOUT },
   );
+  await expect(entryList(b.page).getByRole('heading', { name: /lunch/i })).not.toContainText('kcal');
 });
 
 test.describe('undoing a mistake (US6)', () => {
@@ -328,7 +332,7 @@ test.describe('undoing a mistake (US6)', () => {
     await changeAmount(a.page, /dinner/i, '140');
     await waitForSynced(a.page);
     await deleteEntry(a.page, /dinner/i);
-    await expect(entryList(b.page)).not.toBeVisible({ timeout: SYNC_TIMEOUT });
+    await expect(entryRows(b.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
 
     await b.page.getByRole('button', { name: /recently deleted/i }).click();
     await b.page.getByRole('button', { name: 'Restore Dinner' }).click();
@@ -358,9 +362,10 @@ test.describe('undoing a mistake (US6)', () => {
     await waitForSynced(b.page);
     await a.context.setOffline(false);
 
-    await expect(entryList(a.page)).not.toBeVisible({ timeout: SYNC_TIMEOUT });
+    await expect(entryRows(a.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
     await b.page.reload();
-    await expect(entryList(b.page)).not.toBeVisible();
+    await tab(b.page, 'Log').click();
+    await expect(entryRows(b.page)).toHaveCount(0);
     expect(
       adminSql(
         `select count(*) from macro_data.entry_versions
@@ -375,22 +380,25 @@ test('the most used food comes first on both devices, and follows deletes (US7)'
 }, testInfo) => {
   const { account, first: a } = await newAccount(browser, testInfo, 'pick');
   const b = await anotherDevice(browser, testInfo, account);
-  const firstPick = (page: typeof a.page) =>
-    page.getByRole('group', { name: 'Recent foods' }).getByRole('button').first();
+  // The full Recent foods list, under More, keeps the most used first (the add box lists by meal and recency).
+  const firstPick = async (page: typeof a.page) => {
+    await openFromMore(page, 'Recent foods');
+    return page.getByRole('list', { name: /recent foods/i }).getByRole('button').first();
+  };
 
   await logManually(a.page, 'Eggs', 6);
   await logManually(a.page, 'Eggs', 6);
   await logManually(b.page, 'Oats', 5);
   await waitForSynced(a.page);
   await waitForSynced(b.page);
-  await expect(firstPick(a.page)).toHaveText('Eggs', { timeout: SYNC_TIMEOUT });
-  await expect(firstPick(b.page)).toHaveText('Eggs', { timeout: SYNC_TIMEOUT });
+  await expect(await firstPick(a.page)).toContainText('Eggs', { timeout: SYNC_TIMEOUT });
+  await expect(await firstPick(b.page)).toContainText('Eggs', { timeout: SYNC_TIMEOUT });
 
   await logManually(b.page, 'Oats', 5);
   await logManually(b.page, 'Oats', 5);
 
-  await expect(firstPick(a.page)).toHaveText('Oats', { timeout: SYNC_TIMEOUT });
-  await expect(firstPick(b.page)).toHaveText('Oats', { timeout: SYNC_TIMEOUT });
+  await expect(await firstPick(a.page)).toContainText('Oats', { timeout: SYNC_TIMEOUT });
+  await expect(await firstPick(b.page)).toContainText('Oats', { timeout: SYNC_TIMEOUT });
 });
 
 test('trends match the day on another device, and work offline (US8)', async ({
@@ -422,15 +430,12 @@ test.describe('recent meals on every device (009 US2)', () => {
     const b = await anotherDevice(browser, testInfo, account);
     await logMealManually(a.page, ['Rice', 'Beans', 'Salsa']);
 
-    await expect(recentMeals(b.page)).toContainText('Rice, Beans, Salsa', {
-      timeout: SYNC_TIMEOUT,
-    });
-    await expect(recentMeals(a.page)).toContainText('Rice, Beans, Salsa');
+    await expect(entryList(b.page)).toContainText('Rice, Beans, Salsa', { timeout: SYNC_TIMEOUT });
+    await expect(await recentLunch(b.page)).toContainText('Rice, Beans, Salsa');
+    await composer(b.page).getByRole('button', { name: 'Close' }).click();
 
-    await recentMeals(a.page)
-      .getByRole('button', { name: /Rice, Beans, Salsa/ })
-      .click();
-    await a.page.getByRole('button', { name: 'Log', exact: true }).click();
+    // One tap on the shortcut logs it again.
+    await (await recentLunch(a.page)).getByRole('button', { name: /Rice, Beans, Salsa/ }).click();
     await expect(
       entryList(b.page).getByRole('button', { name: /Rice, Beans, Salsa.*3 foods/ }),
     ).toHaveCount(2, {
@@ -449,8 +454,12 @@ test.describe('recent meals on every device (009 US2)', () => {
       await a.page.getByRole('button', { name: 'Delete', exact: true }).click();
       await a.page.getByRole('button', { name: /yes, delete/i }).click();
     }
-    await expect(recentMeals(a.page)).toHaveCount(0);
-    await expect(recentMeals(b.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+    await expect(entryRows(b.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+    for (const page of [a.page, b.page]) {
+      // With nothing left to re-add, the add box shows no shortcuts.
+      await expect(await recentLunch(page)).toHaveCount(0);
+      await composer(page).getByRole('button', { name: 'Close' }).click();
+    }
   });
 
   test('a meal re-added offline waits to sync, then reaches the other device', async ({
@@ -462,10 +471,7 @@ test.describe('recent meals on every device (009 US2)', () => {
     await expect(entryList(b.page)).toContainText('Toast, Jam', { timeout: SYNC_TIMEOUT });
 
     await a.context.setOffline(true);
-    await recentMeals(a.page)
-      .getByRole('button', { name: /Toast, Jam/ })
-      .click();
-    await a.page.getByRole('button', { name: 'Log', exact: true }).click();
+    await (await recentLunch(a.page)).getByRole('button', { name: /Toast, Jam/ }).click();
     await expect(entryList(a.page).getByRole('button', { name: /Toast, Jam/ })).toHaveCount(2);
     await expect(a.page.getByRole('button', { name: 'Offline: will sync later' })).toBeVisible();
 

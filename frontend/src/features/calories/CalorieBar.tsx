@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * Today's calories against the calorie goal, pinned above every screen (feature 008, contracts/ui-calorie-goal.md).
+ * Today's calories against the calorie goal, shown above every screen beside protein (feature 008, contracts/ui-calorie-goal.md; layout 010).
  * Nothing renders without a goal. Over the goal it says so in words and with a striped fill, not by colour alone.
  */
 export function CalorieBar({ loggedKcal, goalKcal, pendingKcal = 0 }: Props) {
@@ -29,10 +29,13 @@ export function CalorieBar({ loggedKcal, goalKcal, pendingKcal = 0 }: Props) {
     : `${spoken}, ${Math.round(progress.remainingKcal).toLocaleString()} left`;
 
   return (
-    <section aria-label="Calorie goal" className={over ? 'calorie-bar over' : 'calorie-bar'}>
-      <div className="calorie-bar-line">
-        <strong className="calorie-bar-amount">{formatKcalOfGoal(progress.loggedKcal, progress.goalKcal)}</strong>
-        <span className="calorie-bar-status">{status}</span>
+    <section aria-label="Calorie goal" className={over ? 'meter calorie-bar over' : 'meter calorie-bar'}>
+      <div className="meter-line">
+        <span className="meter-label">Calories</span>
+        <span className="meter-status calorie-bar-status">{status}</span>
+      </div>
+      <div className="meter-line">
+        <strong className="meter-amount calorie-bar-amount">{formatKcalOfGoal(progress.loggedKcal, progress.goalKcal)}</strong>
         {pendingKcal > 0 && <span className="goal-pending">+{formatKcalAmount(pendingKcal)} pending</span>}
       </div>
       <div
@@ -42,10 +45,10 @@ export function CalorieBar({ loggedKcal, goalKcal, pendingKcal = 0 }: Props) {
         aria-valuemax={progress.goalKcal}
         aria-valuenow={Math.min(progress.loggedKcal, progress.goalKcal)}
         aria-valuetext={valueText}
-        className="calorie-bar-track"
+        className="meter-track calorie-bar-track"
       >
-        <div className="calorie-bar-fill" style={{ width: `${loggedPct}%` }} />
-        {pendingPct > 0 && <div className="calorie-bar-pending" style={{ width: `${pendingPct}%` }} />}
+        <div className="meter-fill calorie-bar-fill" style={{ width: `${loggedPct}%` }} />
+        {pendingPct > 0 && <div className="meter-pending calorie-bar-pending" style={{ width: `${pendingPct}%` }} />}
       </div>
     </section>
   );

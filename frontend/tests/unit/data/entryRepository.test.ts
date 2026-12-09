@@ -195,3 +195,44 @@ describe('IdbEntryRepository.listRecentMeals', () => {
     expect(names(await repo.listRecentMeals(today, 50))).toEqual(['A year ago']);
   });
 });
+
+// Interface cleanup (010): the add box lists what was eaten before at the meal being added to.
+describe('IdbEntryRepository.listRecentForMeal', () => {
+  const today = '2026-12-08';
+  const at = (
+    name: string,
+    dayKey: string,
+    hour: number,
+    mealCategory: NewEntry['mealCategory'],
+    foods = [name],
+  ): NewEntry => ({
+    ...banana,
+    name,
+    dayKey,
+    mealCategory,
+    loggedAt: `${dayKey}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+    items: foods.map((f) => item(f)),
+  });
+  const names = (list: { name: string }[]) => list.map((e) => e.name);
+
+  it('lists one-food entries and meals of that meal only, newest first', async () => {
+    await repo.create(at('Oats', '2026-12-06', 8, 'breakfast'));
+    await repo.create(at('Rice bowl', '2026-12-07', 12, 'lunch', ['Rice', 'Chicken']));
+    await repo.create(at('Soup', '2026-12-05', 12, 'lunch'));
+    await repo.create(at('Leftovers', '2026-12-07', 13, null as never));
+
+    expect(names(await repo.listRecentForMeal(today, 'lunch', 5))).toEqual(['Rice bowl', 'Soup']);
+  });
+
+  it('keeps only the newest copy of the same food and respects the limit', async () => {
+    const older = await repo.create(at('Soup', '2026-12-05', 12, 'lunch'));
+    const newer = await repo.create(at('Soup', '2026-12-07', 12, 'lunch'));
+    await repo.create(at('Salad', '2026-12-06', 12, 'lunch'));
+    await repo.create(at('Wrap', '2026-12-04', 12, 'lunch'));
+
+    const list = await repo.listRecentForMeal(today, 'lunch', 2);
+    expect(list.map((e) => e.id)).toEqual([newer.id, expect.any(String)]);
+    expect(names(list)).toEqual(['Soup', 'Salad']);
+    expect(list.map((e) => e.id)).not.toContain(older.id);
+  });
+});

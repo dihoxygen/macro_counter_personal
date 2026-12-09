@@ -12,6 +12,7 @@ import {
   liveTrackCount,
   mockApi,
   multipartFile,
+  openAdd,
   recordMediaStreams,
   showPage,
   toast,
@@ -38,15 +39,17 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-/** Feature 004: the photo step is the composer's Photo method, on Today. */
+/** Feature 010: the photo step is the add box's Photo method. */
 async function openPhotoStep(page: Page) {
   await page.goto('/');
-  await composer(page).getByRole('button', { name: 'Photo' }).click();
+  await openAdd(page, 'Photo');
 }
+
+const cameraButton = (page: Page) => composer(page).getByRole('button', { name: 'Camera', exact: true });
 
 async function startCamera(page: Page) {
   await openPhotoStep(page);
-  await page.getByRole('button', { name: 'Take photo' }).click();
+  await cameraButton(page).click();
   // SC-003: the preview appears within 3 s.
   await expect(page.getByLabel('Camera preview')).toBeVisible({ timeout: 3_000 });
   await expect.poll(() => liveTrackCount(page)).toBeGreaterThan(0);
@@ -99,8 +102,8 @@ test.describe('Live camera (feature 002 US2)', () => {
     await expect(page.getByRole('img', { name: 'Selected photo' })).toBeVisible();
 
     await page.reload();
-    await composer(page).getByRole('button', { name: 'Photo' }).click();
-    await page.getByRole('button', { name: 'Take photo' }).click();
+    await openAdd(page, 'Photo');
+    await cameraButton(page).click();
     await expect(page.getByLabel('Camera preview')).toBeVisible({ timeout: 3_000 });
     await expect.poll(() => liveTrackCount(page)).toBeGreaterThan(0);
   });
@@ -111,15 +114,22 @@ test.describe('Live camera (feature 002 US2)', () => {
     await expectCameraOff(page);
   });
 
-  test('switching to Describe turns the camera off', async ({ page }) => {
+  test('stepping Back to the methods turns the camera off', async ({ page }) => {
     await startCamera(page);
-    await composer(page).getByRole('button', { name: 'Describe' }).click();
+    await composer(page).getByRole('button', { name: 'Back' }).click();
     await expectCameraOff(page);
   });
 
-  test('leaving Today turns the camera off (feature 004)', async ({ page }) => {
+  test('closing the add box turns the camera off (feature 010)', async ({ page }) => {
     await startCamera(page);
-    await page.getByRole('button', { name: 'Previous days' }).click();
+    await composer(page).getByRole('button', { name: 'Close' }).click();
+    await expectCameraOff(page);
+  });
+
+  test('Escape closes the add box and turns the camera off', async ({ page }) => {
+    await startCamera(page);
+    await page.keyboard.press('Escape');
+    await expect(composer(page)).toBeHidden();
     await expectCameraOff(page);
   });
 
@@ -140,7 +150,7 @@ test.describe('Live camera (feature 002 US2)', () => {
 
   test('works with the keyboard alone (FR-015)', async ({ page }) => {
     await openPhotoStep(page);
-    const takePhoto = page.getByRole('button', { name: 'Take photo' });
+    const takePhoto = cameraButton(page);
     await expect(takePhoto).toBeEnabled(); // camera detection takes a moment
     await takePhoto.focus();
     await page.keyboard.press('Enter');
@@ -158,7 +168,7 @@ test.describe('Live camera (feature 002 US2)', () => {
 test('permission denied: the user is told, and can still log an existing photo (SC-005)', async ({ page, context }) => {
   await context.clearPermissions();
   await openPhotoStep(page);
-  await page.getByRole('button', { name: 'Take photo' }).click();
+  await cameraButton(page).click();
   await expect(page.getByRole('alert')).toContainText('Camera access is blocked');
 
   const chooser = page.waitForEvent('filechooser');

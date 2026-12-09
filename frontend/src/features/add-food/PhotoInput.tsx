@@ -5,6 +5,14 @@ import { CameraCapture } from './CameraCapture';
 import { PhotoSourcePicker } from './PhotoSourcePicker';
 import type { PhotoSource, usePhotoSelection } from './usePhotoSelection';
 
+/** Listing the types, not image/*, makes a phone open its file browser rather than the photo library. */
+const FILES_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+
+/** A coarse pointer means a phone or tablet, whose pickers keep the photo library and Files apart. */
+function isTouchDevice(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
 interface Props {
   /** Owned by the composer, so the chosen photo survives switching method (FR-011). */
   selection: ReturnType<typeof usePhotoSelection>;
@@ -19,17 +27,18 @@ interface Props {
 }
 
 /**
- * The composer's Photo method (feature 004): an existing photo from the library or files, or a new one from the
- * camera (feature 002). The photo is re-encoded as soon as it is chosen; the estimate itself is the composer's.
+ * The add box's Photo method (feature 004, laid out by 010): first where the photo comes from, then the photo with a
+ * notes field. The photo is re-encoded as soon as it is chosen; the estimate itself is the composer's.
  */
 export function PhotoInput({ selection, note, onNoteChange, onSend, disabled, active, onFocus }: Props) {
   const services = useServices();
   const { photo } = selection;
   const [support, setSupport] = useState<CameraSupport | null>(null);
-  const [missingPhoto, setMissingPhoto] = useState(false);
+  const [touch] = useState(isTouchDevice);
   const [cameraOpen, setCameraOpen] = useState(false);
   const libraryInput = useRef<HTMLInputElement>(null);
   const cameraAppInput = useRef<HTMLInputElement>(null);
+  const filesInput = useRef<HTMLInputElement>(null);
 
   // Never keep the camera running out of sight (feature 002 FR-007): close it as soon as this is inactive.
   if (!active && cameraOpen) setCameraOpen(false);
@@ -52,12 +61,10 @@ export function PhotoInput({ selection, note, onNoteChange, onSend, disabled, ac
     event.target.value = ''; // so choosing the same file again still fires change
     if (!file) return; // picker cancelled
     setCameraOpen(false); // a chosen file always replaces the camera view
-    setMissingPhoto(false);
     void selection.select(file, source);
   };
 
   const takePhoto = () => {
-    setMissingPhoto(false);
     if (support === 'live') setCameraOpen(true);
     else cameraAppInput.current?.click();
   };
@@ -79,13 +86,7 @@ export function PhotoInput({ selection, note, onNoteChange, onSend, disabled, ac
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!photo) {
-      if (selection.rejected) selection.remove(); // one message at a time
-      setMissingPhoto(true);
-      return;
-    }
-    setMissingPhoto(false);
-    onSend(photo.jpeg, note.trim() || undefined);
+    if (photo) onSend(photo.jpeg, note.trim() || undefined);
   };
 
   return (
@@ -109,68 +110,82 @@ export function PhotoInput({ selection, note, onNoteChange, onSend, disabled, ac
         disabled={disabled}
         onChange={onFile('camera')}
       />
+      <input
+        ref={filesInput}
+        type="file"
+        accept={FILES_ACCEPT}
+        hidden
+        aria-label="Photo file from Files"
+        disabled={disabled}
+        onChange={onFile('library')}
+      />
 
-      {cameraOpen ? (
+      {cameraOpen && (
         <CameraCapture
           onCaptured={captured}
           onCancel={() => setCameraOpen(false)}
           onChooseExisting={leaveCameraForLibrary}
           onUseCameraApp={leaveCameraForCameraApp}
         />
-      ) : (
+      )}
+      {!cameraOpen && photo && (
         <>
-          {photo && (
-            <div className="photo-preview">
-              <img src={photo.previewUrl} alt="Selected photo" />
-            </div>
-          )}
+          <div className="photo-preview">
+            <img src={photo.previewUrl} alt="Selected photo" />
+          </div>
+          <div className="row">
+            {photo.source === 'camera' && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  selection.remove();
+                  takePhoto();
+                }}
+              >
+                Retake
+              </button>
+            )}
+            <button type="button" disabled={disabled} onClick={selection.remove}>
+              Remove photo
+            </button>
+          </div>
+          {/* The notes appear once there is a photo to send them with (010). */}
+          <label>
+            Notes for the estimate (optional)
+            <textarea
+              rows={2}
+              maxLength={300}
+              value={note}
+              placeholder="e.g. large portion, cooked in olive oil"
+              onChange={(e) => onNoteChange(e.target.value)}
+              onFocus={onFocus}
+              disabled={disabled}
+            />
+          </label>
+          <button type="submit" className="primary block" disabled={disabled}>
+            Estimate
+          </button>
+        </>
+      )}
+      {!cameraOpen && !photo && (
+        <>
           {selection.preparing && <p role="status">Preparing photo…</p>}
           {selection.rejected && (
             <p role="alert" className="error">
               This photo couldn&apos;t be used. Choose another photo.
             </p>
           )}
-
           <PhotoSourcePicker
             support={support}
-            photoSource={photo?.source ?? null}
+            touch={touch}
             disabled={disabled}
             onTakePhoto={takePhoto}
             onChooseExisting={() => libraryInput.current?.click()}
+            onChooseFile={() => filesInput.current?.click()}
           />
-          {photo && (
-            <div className="row">
-              <button type="button" disabled={disabled} onClick={selection.remove}>
-                Remove photo
-              </button>
-            </div>
-          )}
-          {missingPhoto && (
-            <p role="alert" className="error">
-              Choose or take a photo first.
-            </p>
-          )}
         </>
       )}
-
-      <label>
-        Note (optional)
-        <textarea
-          rows={2}
-          maxLength={300}
-          value={note}
-          placeholder="e.g. cooked in olive oil"
-          onChange={(e) => onNoteChange(e.target.value)}
-          onFocus={onFocus}
-          disabled={disabled || cameraOpen}
-        />
-      </label>
-
-      <div className="row">
-        <button type="submit" className="primary" disabled={disabled || cameraOpen}>
-          Estimate
-        </button>
-      </div>
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { logManually as logFoodManually } from '../helpers';
+import { logManually as logFoodManually, openFromMore } from '../helpers';
 import { totp } from './totp';
 
 export const PASSWORD = 'a long and private test passphrase';
@@ -73,9 +73,13 @@ export function nextCode(setupKey: string, stepsAhead = 1): string {
   return totp(setupKey, new Date(Date.now() + 30_000 * stepsAhead));
 }
 
-/** Logs a food by hand from the composer on Today (feature 004). */
+/** Logs a food by hand into Lunch from the add box (feature 010); the Log tab shows afterwards. */
 export async function logManually(page: Page, name: string, protein: number) {
-  await logFoodManually(page, { name, amount: '100', kcal: '200', protein: String(protein), carbs: '10', fat: '5' });
+  await logFoodManually(
+    page,
+    { name, amount: '100', kcal: '200', protein: String(protein), carbs: '10', fat: '5' },
+    'Lunch',
+  );
 }
 
 export async function setProteinGoal(page: Page, grams: number) {
@@ -86,16 +90,16 @@ export async function setProteinGoal(page: Page, grams: number) {
   await expect(page.getByRole('region', { name: /protein goal/i })).toContainText(`/ ${grams} g`);
 }
 
-/** Feature 008: sets the daily calorie goal from Today and returns there. */
+/** Feature 008: sets the daily calorie goal under More › Goals. */
 export async function setCalorieGoal(page: Page, kcal: number) {
-  await page.getByRole('button', { name: 'Goal settings' }).click();
+  await openFromMore(page, 'Goals');
   const form = page.getByRole('form', { name: /calorie goal/i });
   await form.getByLabel(/daily calorie goal/i).fill(String(kcal));
   await form.getByRole('button', { name: /save/i }).click();
 }
 
 export async function signOut(page: Page) {
-  await page.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(page, 'Account');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   const signInButton = page.getByRole('button', { name: 'Sign in', exact: true });
   // A change made just before may not have synced yet (007 FR-011): it stays on the device either way.

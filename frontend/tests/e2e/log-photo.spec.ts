@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Page } from '@playwright/test';
 import { expect, test } from './test';
-import { composer, egg, estimate, inspectJpeg, mockApi, multipartFile, toast, total, withOrientation } from './helpers';
+import { composer, egg, estimate, inspectJpeg, mockApi, multipartFile, openAdd, toast, total, withOrientation } from './helpers';
 
 const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'meal-with-gps.jpg');
 
@@ -26,11 +26,13 @@ async function capturePhotoUploads(page: Page) {
   return uploads;
 }
 
-/** Feature 004: the photo step is the composer's Photo method, on Today. */
+/** Feature 010: the photo step is the add box's Photo method. */
 async function openPhotoStep(page: Page) {
   await page.goto('/');
-  await composer(page).getByRole('button', { name: 'Photo' }).click();
+  await openAdd(page, 'Photo');
 }
+
+const source = (page: Page, name: string) => composer(page).getByRole('button', { name, exact: true });
 
 test.describe('Log a food from a photo (feature 001 US3, feature 002 US1)', () => {
   test('V6 + V13: a library photo is a resized JPEG with no EXIF, and confirming logs the items', async ({ page }) => {
@@ -41,6 +43,7 @@ test.describe('Log a food from a photo (feature 001 US3, feature 002 US1)', () =
     await openPhotoStep(page);
     await page.getByLabel('Existing photo file').setInputFiles(fixture);
     await expect(page.getByRole('img', { name: 'Selected photo' })).toBeVisible();
+    // Feature 010: the notes for Claude appear once a photo is chosen.
     await page.getByLabel(/note/i).fill('fried in oil');
     await page.getByRole('button', { name: 'Estimate' }).click();
 
@@ -60,14 +63,24 @@ test.describe('Log a food from a photo (feature 001 US3, feature 002 US1)', () =
     await expect(total(page, 'Protein')).toContainText('13.6 g');
   });
 
-  test('the photo step offers both sources, and the library input never forces the camera (FR-001, FR-002)', async ({
+  test('a phone offers Camera, the photo library and Files; a desktop Camera and Browse files (FR-001, FR-002)', async ({
     page,
-  }) => {
+  }, testInfo) => {
     await mockApi(page);
     await openPhotoStep(page);
-    await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Choose existing photo' })).toBeVisible();
+    await expect(source(page, 'Camera')).toBeVisible();
+    if (testInfo.project.name === 'mobile') {
+      await expect(source(page, 'Choose an existing photo')).toBeVisible();
+      await expect(source(page, 'Files')).toBeVisible();
+      await expect(source(page, 'Browse files')).toHaveCount(0);
+    } else {
+      await expect(source(page, 'Browse files')).toBeVisible();
+      await expect(source(page, 'Choose an existing photo')).toHaveCount(0);
+    }
+    // No notes field until a photo is chosen.
+    await expect(page.getByLabel(/note/i)).toHaveCount(0);
     expect(await page.getByLabel('Existing photo file').getAttribute('capture')).toBeNull();
+    expect(await page.getByLabel('Photo file from Files').getAttribute('capture')).toBeNull();
   });
 
   test('a non-image file is rejected before anything is sent (FR-012)', async ({ page }) => {
@@ -78,8 +91,8 @@ test.describe('Log a food from a photo (feature 001 US3, feature 002 US1)', () =
       .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
 
     await expect(page.getByRole('alert')).toHaveText("This photo couldn't be used. Choose another photo.");
-    await page.getByRole('button', { name: 'Estimate' }).click();
-    await expect(page.getByRole('alert')).toHaveText('Choose or take a photo first.');
+    await expect(page.getByRole('img', { name: 'Selected photo' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Estimate' })).toHaveCount(0);
     expect(uploads).toHaveLength(0);
   });
 
@@ -107,10 +120,10 @@ test('desktop: both sources, and a file chosen from disk (feature 002 US3)', { t
   const uploads = await capturePhotoUploads(page);
   await openPhotoStep(page);
   // The fake camera exists, so the live camera is offered next to the file dialog.
-  await expect(page.getByRole('button', { name: 'Take photo' })).toBeEnabled();
+  await expect(source(page, 'Camera')).toBeEnabled();
 
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Choose existing photo' }).click();
+  await source(page, 'Browse files').click();
   const fileChooser = await chooser;
   expect(fileChooser.isMultiple()).toBe(false);
   await fileChooser.setFiles(fixture);

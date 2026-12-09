@@ -60,12 +60,6 @@ body {
   color: var(--text);
 }
 
-.app {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 12px 16px 32px;
-}
-
 h1 {
   font-size: 1.4rem;
   margin: 0;
@@ -177,27 +171,6 @@ label {
   color: var(--muted);
 }
 
-.totals {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-
-.total {
-  display: flex;
-  flex-direction: column;
-}
-
-.total-label {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.total-value {
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
 .entry-list {
   list-style: none;
   margin: 0;
@@ -243,49 +216,8 @@ label {
   gap: var(--gap);
 }
 
-button[aria-pressed='true'],
-.composer-meal button[aria-checked='true'] {
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-/* Feature 009 §10: four meals on one row at 360 px, each at least 44 x 44 px. */
-.composer-meal {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.composer-meal button {
-  min-height: 44px;
-  min-width: 44px;
-  padding-inline: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 textarea {
   resize: vertical;
-}
-
-.totals {
-  grid-template-columns: 1fr;
-}
-
-.totals-secondary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.total.primary .total-label {
-  font-size: 0.9rem;
-}
-
-.total.primary .total-value {
-  font-size: 2rem;
-  color: var(--accent);
 }
 
 button.entry {
@@ -303,44 +235,6 @@ button.entry {
   margin: 0;
   text-align: center;
   flex: 1;
-}
-
-.goal {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.goal-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.goal-change {
-  margin-left: auto;
-}
-
-.goal-amount {
-  font-size: 1.5rem;
-}
-
-.goal.met .goal-status {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.goal-bar {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--border);
-  overflow: hidden;
-}
-
-.goal-bar-fill {
-  height: 100%;
-  background: var(--accent);
 }
 
 .unit {
@@ -435,33 +329,13 @@ button.entry {
   padding: 24px 16px;
   background: rgb(0 0 0 / 55%);
   overflow-y: auto;
-  z-index: 10;
+  /* Above everything, the add box (30) included: signing in again must always be reachable. */
+  z-index: 40;
 }
 
 .overlay > .card {
   width: 100%;
   max-width: 460px;
-}
-
-/* Composer on Today (feature 004) */
-.composer {
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  padding: 12px 16px;
-  margin: 0 -16px;
-}
-
-.card-area:empty {
-  display: none;
-}
-
-.card-area > section:focus {
-  outline: none;
-}
-
-.card-area > section:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
 }
 
 .describe-input {
@@ -479,122 +353,12 @@ button.entry {
   resize: none;
 }
 
-.goal-bar {
-  display: flex;
-}
-
-.goal-bar-pending {
-  height: 100%;
-  background: repeating-linear-gradient(135deg, var(--accent) 0 4px, transparent 4px 8px);
-  opacity: 0.45;
-}
-
-.goal-pending {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.quick-picks {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  flex-wrap: nowrap;
-  padding-bottom: 2px;
-}
-
-.quick-picks button {
-  flex: none;
-  min-height: 44px;
-  border-radius: 999px;
-  white-space: nowrap;
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Long food names stay on one line in the entry list; the editor and review card show them in full. */
 .entry-name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
-}
-
-/* Today layout (feature 004, research R3): one grid. A single column with the composer stuck to the bottom of
-   the screen on phones; entries beside the composer from 960 px. */
-.today {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'header'
-    'summary'
-    'entries'
-    'composer';
-  gap: var(--gap);
-}
-
-.today-header {
-  grid-area: header;
-  margin-bottom: 0;
-}
-
-.today-summary {
-  grid-area: summary;
-}
-
-.today-entries {
-  grid-area: entries;
-  min-width: 0;
-}
-
-.today > .composer {
-  grid-area: composer;
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  /* The Manual form or a review card can be tall: scroll inside the composer rather than hide the whole log. */
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-@media (min-width: 960px) {
-  .app {
-    max-width: 1120px;
-  }
-
-  .today {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
-    grid-template-areas:
-      'header header'
-      'summary summary'
-      'entries composer';
-    column-gap: 24px;
-    align-items: start;
-  }
-
-  .today > .composer {
-    top: 12px;
-    bottom: auto;
-    max-height: none;
-    overflow-y: visible;
-    margin: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-}
-
-.today-header {
-  flex-wrap: wrap;
-}
-
-.today-date {
-  font-size: 0.9rem;
-}
-
-.today-nav {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
 }
 
 .sync-status-wrap {
@@ -654,12 +418,6 @@ button.entry {
   gap: 4px;
 }
 
-[aria-pressed='true'],
-.composer-meal [aria-checked='true'] {
-  font-weight: 700;
-  border-color: currentcolor;
-}
-
 .trend-chart {
   margin: 0;
 }
@@ -707,38 +465,160 @@ button.entry {
   border-radius: 12px;
 }
 
-/* Feature 008: today's calories against the calorie goal, pinned above every screen (contracts/ui-calorie-goal.md). */
-.calorie-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+
+[aria-pressed='true'] {
+  font-weight: 700;
+  border-color: currentcolor;
+}
+
+.link-like {
+  min-height: var(--touch);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button.primary.block {
+  width: 100%;
+  min-height: 48px;
+}
+
+/* App frame (010): a fixed header and tab bar with one scrolling screen between, like an installed app. On phones the
+   tab bar runs along the bottom; from 960 px it becomes a sidebar. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+.app {
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  /* Bleed over the .app padding so scrolled content never shows around it. */
-  margin: -12px -16px 12px;
-  padding: 10px 16px;
+  overflow: hidden;
+}
+
+.app-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
   background: var(--bg);
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.calorie-bar-line {
+.app-title-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 10px;
+}
+
+.app-title-row h1 {
+  font-size: 1.5rem;
+}
+
+.app-date {
+  font-size: 0.9rem;
+}
+
+.app-title-row .sync-status-wrap {
+  flex-basis: auto;
+  order: 0;
+  margin-left: auto;
+}
+
+.app-title-row .sync-status-explanation {
+  position: absolute;
+  right: 16px;
+  max-width: 280px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  z-index: 5;
+}
+
+.back-button {
+  border: 0;
+  background: none;
+  padding-left: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.app-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 16px 24px;
+}
+
+.app-content > * {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+/* Calories and protein side by side above every screen. */
+.header-progress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 52px;
+}
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
 
-.calorie-bar-amount {
-  font-size: 1.05rem;
-}
-
-.calorie-bar-status {
+.meter-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-size: 0.8rem;
   color: var(--muted);
 }
 
-.calorie-bar-track {
+.meter-label {
+  font-weight: 600;
+}
+
+.meter-amount {
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.meter-no-goal .link-like {
+  align-self: flex-start;
+  /* A full 44 px target (Principle IV) that takes only 32 px of the header's height. */
+  min-height: var(--touch);
+  margin: -6px 0;
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.meter-track {
   display: flex;
   height: 8px;
   border-radius: 999px;
@@ -746,19 +626,42 @@ button.entry {
   overflow: hidden;
 }
 
-.calorie-bar-fill {
+.meter-fill {
   height: 100%;
   background: var(--accent);
 }
 
-.calorie-bar-pending {
+.protein-bar {
+  --meter-color: var(--protein, #2b5fa8);
+}
+
+.protein-bar .meter-fill {
+  background: var(--meter-color);
+}
+
+.meter-pending {
   height: 100%;
   background: repeating-linear-gradient(135deg, var(--accent) 0 4px, transparent 4px 8px);
   opacity: 0.45;
 }
 
-/* Over the goal: another colour and a stripe pattern, plus the words, so it never relies on colour alone (FR-009). */
-.calorie-bar.over .calorie-bar-fill {
+.protein-bar .meter-pending {
+  background: repeating-linear-gradient(135deg, var(--meter-color) 0 4px, transparent 4px 8px);
+}
+
+.protein-bar.met .meter-status {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.goal-pending {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Over the calorie goal: another colour and a stripe pattern, plus the words, so it never relies on colour alone
+   (feature 008 FR-009). */
+.calorie-bar.over .meter-fill {
   background: repeating-linear-gradient(
     135deg,
     var(--warn-border) 0 6px,
@@ -771,9 +674,460 @@ button.entry {
   font-weight: 600;
 }
 
-/* On desktop the composer sticks too: keep it below the pinned bar. */
+/* Tab bar */
+.tabbar {
+  order: 2;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.tab[aria-current='page'] {
+  color: var(--accent);
+}
+
+.tab-add {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  margin-top: -22px;
+  padding: 0;
+  border: 4px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 22%);
+}
+
+.tab-add-text {
+  display: none;
+}
+
 @media (min-width: 960px) {
-  .app:has(> .calorie-bar) .today > .composer {
-    top: 76px;
+  .app {
+    flex-direction: row;
   }
+
+  .tabbar {
+    order: 0;
+    width: 220px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 20px 12px;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+  }
+
+  .tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius);
+    font-size: 0.95rem;
+  }
+
+  .tab[aria-current='page'] {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .tab-add {
+    order: -1;
+    justify-self: auto;
+    width: auto;
+    height: 48px;
+    margin: 0 0 12px;
+    gap: 8px;
+    border: 0;
+    border-radius: var(--radius);
+    box-shadow: none;
+    font-weight: 700;
+  }
+
+  .tab-add svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .tab-add-text {
+    display: inline;
+  }
+
+  .app-header,
+  .app-content {
+    padding-inline: 32px;
+  }
+}
+
+/* Add box (010): floats above the tab bar on phones, a centred dialog on desktops. */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(20 20 18 / 40%);
+}
+
+.sheet {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  /* Above the tab bar, or above the on-screen keyboard where the browser leaves the layout under it (useKeyboardInset). */
+  bottom: max(calc(76px + env(safe-area-inset-bottom)), calc(var(--keyboard-inset, 0px) + 12px));
+  max-height: calc(100dvh - 120px - var(--keyboard-inset, 0px));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 16px 16px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: sticky;
+  top: -10px;
+  margin-top: -10px;
+  padding-top: 10px;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.sheet-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sheet-header .icon-button {
+  border: 0;
+  background: none;
+}
+
+.sheet-header .icon-button:first-child {
+  margin-left: -10px;
+}
+
+.sheet-header .icon-button:last-child {
+  margin-right: -10px;
+}
+
+/* The review and re-add cards take focus from code (tabindex -1) so the next Tab lands inside them; the box's heading
+   says what they are, so they draw no ring of their own. They scroll clear of the sticky header when focused. */
+.sheet-body > section {
+  scroll-margin-top: 64px;
+}
+
+.sheet-body > section:focus {
+  outline: none;
+}
+
+@media (min-width: 960px) {
+  .sheet {
+    left: 50%;
+    right: auto;
+    top: 10vh;
+    bottom: auto;
+    width: min(480px, calc(100vw - 48px));
+    max-height: 80vh;
+    transform: translateX(-50%);
+  }
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 84px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.choice.suggested {
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.choice-label {
+  font-weight: 700;
+  font-size: 1.02rem;
+}
+
+.choice.method svg {
+  color: var(--accent);
+}
+
+.choice .muted {
+  font-size: 0.82rem;
+}
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.option-list button,
+.option-list > li > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  text-align: left;
+  font-weight: 600;
+}
+
+.option-list > * + * {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.option-list svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.recent-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.recent-text .muted {
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.recent-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-shortcuts-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.recent-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  text-align: left;
+}
+
+.recent-plus {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+/* Toast: a short confirmation above the tab bar. */
+.toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.92rem;
+}
+
+.toast span {
+  flex: 1;
+}
+
+.toast-undo {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@media (min-width: 960px) {
+  .toast {
+    bottom: 24px;
+    left: 240px;
+  }
+}
+
+/* Today tab */
+.macro-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.tile-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.tile-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.meal-summary {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.meal-summary button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.meal-summary-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.meal-summary .muted {
+  font-size: 0.9rem;
+}
+
+/* Log tab */
+.day-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.day-nav button {
+  border: 0;
+  background: none;
+  font-size: 1.3rem;
+}
+
+.day-nav h2 {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 1rem;
+}
+
+.day-totals {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.meal-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meal-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
 }

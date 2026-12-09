@@ -1,88 +1,97 @@
+import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './test';
-import { banana, composer, estimate, mockApi, reviewCard } from './helpers';
+import { banana, composer, entryRows, estimate, mockApi, reviewCard, tab } from './helpers';
 
-// Feature 004 User Story 4 (FR-015, SC-004): describe, review and confirm with the keyboard alone.
-test('a described food can be logged without the mouse @desktop-only', async ({ page }) => {
-  await mockApi(page, { text: (route) => route.fulfill({ json: estimate(banana) }) });
-  await page.goto('/');
-  await expect(page.getByText(/nothing logged yet/i)).toBeVisible();
+// Feature 004 User Story 4 (FR-015, SC-004), laid out by 010: open the add box, describe, review and confirm with the
+// keyboard alone.
 
-  const field = composer(page).getByLabel('What did you eat?');
-  // A budget, not a requirement: header buttons and the goal prompts (protein and, since 008, calories) come first.
-  for (let i = 0; i < 12 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
+/** Presses Tab until `target` has focus, within a budget. */
+async function tabTo(page: Page, target: Locator, budget: number) {
+  for (let i = 0; i < budget && !(await target.evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press('Tab');
   }
+  await expect(target).toBeFocused();
+}
+
+test('a described food can be logged without the mouse @desktop-only', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 8, 12, 0) });
+  await mockApi(page, { text: (route) => route.fulfill({ json: estimate(banana) }) });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+
+  // The + is in the tab bar, which comes first.
+  await tabTo(page, tab(page, 'Add food'), 8);
+  await page.keyboard.press('Enter');
+  await expect(composer(page)).toBeVisible();
+
+  // Focus is in the box; the meals come after Close.
+  const lunch = composer(page).getByRole('button', { name: /^Lunch/ });
+  await tabTo(page, lunch, 6);
+  await page.keyboard.press('Enter');
+  const description = composer(page).getByRole('button', { name: 'Description', exact: true });
+  await tabTo(page, description, 8);
+  await page.keyboard.press('Enter');
+
+  const field = composer(page).getByLabel('What did you eat?');
   await expect(field).toBeFocused();
   await page.keyboard.type('banana');
   await page.keyboard.press('Enter');
 
   await expect(reviewCard(page)).toBeVisible();
-  expect(await reviewCard(page).evaluate((card) => card.contains(document.activeElement))).toBe(
-    true,
-  );
-
-  const confirm = reviewCard(page).getByRole('button', { name: 'Confirm' });
-  for (let i = 0; i < 15 && !(await confirm.evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(confirm).toBeFocused();
+  expect(await reviewCard(page).evaluate((card) => card.contains(document.activeElement))).toBe(true);
+  await tabTo(page, reviewCard(page).getByRole('button', { name: 'Confirm' }), 15);
   await page.keyboard.press('Enter');
 
-  await expect(page.getByRole('list', { name: /entries/i })).toContainText('Banana');
-  await expect(field).toBeFocused();
+  await expect(composer(page)).toBeHidden();
+  await expect(page.getByRole('list', { name: 'Entries' })).toContainText('Banana');
+  // Focus goes back to the + it was opened from.
+  await expect(tab(page, 'Add food')).toBeFocused();
 });
 
-// Feature 009 T086 (contracts §10): the composer's Meal is one Tab stop, and the arrows pick a meal.
-test('the meal can be picked with the keyboard alone @desktop-only', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 11, 8, 12, 0) });
-  await mockApi(page, { text: (route) => route.fulfill({ json: estimate(banana) }) });
+test('focus stays in the add box, and Escape returns it to the + @desktop-only', async ({ page }) => {
+  await mockApi(page);
   await page.goto('/');
-  await expect(page.getByText(/nothing logged yet/i)).toBeVisible();
-
-  const lunch = composer(page).getByRole('radio', { name: 'Lunch' });
-  for (let i = 0; i < 12 && !(await lunch.evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(lunch).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(composer(page).getByRole('radio', { name: 'Dinner' })).toBeFocused();
-  await expect(composer(page).getByRole('radio', { name: 'Dinner' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
-
-  const field = composer(page).getByLabel('What did you eat?');
-  for (let i = 0; i < 6 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(field).toBeFocused();
-  await page.keyboard.type('banana');
+  await tab(page, 'Add food').focus();
   await page.keyboard.press('Enter');
-  await expect(reviewCard(page).getByRole('combobox', { name: 'Meal' })).toHaveValue('dinner');
+
+  // Tabbing round the box never reaches the page behind it (past its end, focus leaves for the browser's own UI).
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    const where = await composer(page).evaluate((box) => {
+      const active = document.activeElement;
+      return !active || active === document.body ? 'browser' : box.contains(active) ? 'box' : 'page';
+    });
+    expect(where).not.toBe('page');
+  }
+  await page.keyboard.press('Escape');
+  await expect(composer(page)).toBeHidden();
+  await expect(tab(page, 'Add food')).toBeFocused();
 });
 
-// Feature 009 T069: a recent meal can be re-added with the keyboard alone.
+// Feature 009 T069, laid out by 010: a recent meal can be re-added with the keyboard alone.
 test('a recent meal can be re-added without the mouse @desktop-only', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 8, 12, 0) });
   await mockApi(page, {
     text: (route) => route.fulfill({ json: estimate(banana, { ...banana, name: 'Apple' }) }),
   });
   await page.goto('/');
+  await tab(page, 'Add food').click();
+  await composer(page).getByRole('button', { name: /^Lunch/ }).click();
+  await composer(page).getByRole('button', { name: 'Description', exact: true }).click();
   await composer(page).getByLabel('What did you eat?').fill('banana and apple');
   await composer(page).getByLabel('What did you eat?').press('Enter');
   await reviewCard(page).getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('list', { name: /entries/i }).getByRole('button')).toHaveCount(1);
+  await expect(entryRows(page)).toHaveCount(1);
 
-  const chip = composer(page)
-    .getByRole('group', { name: 'Recent meals' })
+  await tab(page, 'Add food').focus();
+  await page.keyboard.press('Enter');
+  await tabTo(page, composer(page).getByRole('button', { name: /^Lunch/ }), 6);
+  await page.keyboard.press('Enter');
+  const shortcut = composer(page)
+    .getByRole('group', { name: 'Recent lunch' })
     .getByRole('button', { name: /Banana, Apple/ });
-  await chip.focus();
-  await page.keyboard.press('Enter');
-  const log = page.getByRole('button', { name: 'Log', exact: true });
-  for (let i = 0; i < 12 && !(await log.evaluate((el) => el === document.activeElement)); i++) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(log).toBeFocused();
+  await tabTo(page, shortcut, 6);
   await page.keyboard.press('Enter');
 
-  await expect(page.getByRole('list', { name: /entries/i }).getByRole('button')).toHaveCount(2);
+  await expect(entryRows(page)).toHaveCount(2);
 });

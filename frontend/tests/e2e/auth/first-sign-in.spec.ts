@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../test';
+import { openFromMore } from '../helpers';
 import { invite, uniqueUsername } from './db';
 import { PASSWORD, SIGN_IN_FAILED, signIn } from './flows';
 import { totp } from './totp';
@@ -75,7 +76,7 @@ test('first sign-in: invite code → password → authenticator → notice → T
   expect(Date.now() - started).toBeLessThan(30_000);
 
   // Sign out; Back must not show the app again (US1.3).
-  await page.getByRole('button', { name: 'Account' }).click();
+  await openFromMore(page, 'Account');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await page.goBack();

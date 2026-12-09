@@ -45,12 +45,13 @@ async function seeded() {
 }
 
 describe('RecentFoods', () => {
-  it('is reachable from Today in one tap and lists foods most recent first', async () => {
+  it('is reachable from More and lists foods most recent first', async () => {
     const user = userEvent.setup();
     await renderWithServices(<App />, await seeded());
 
-    // Feature 004: Today's quick picks end with More recent foods, which opens this list.
-    await user.click(await screen.findByRole('button', { name: 'More recent foods' }));
+    // Feature 010: the full saved-food list lives under More › Recent foods.
+    await user.click(await screen.findByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: 'Recent foods' }));
 
     const list = await screen.findByRole('list', { name: /recent foods/i });
     expect(
@@ -60,17 +61,18 @@ describe('RecentFoods', () => {
     ).toEqual([expect.stringContaining('Greek yogurt'), expect.stringContaining('Oatmeal')]);
   });
 
-  it('logs a food in 3 interactions from Today: Recent → pick → Log', async () => {
+  it('logs a saved food from More › Recent foods: pick → Log, then shows the log', async () => {
     const user = userEvent.setup();
     const services = await seeded();
     await renderWithServices(<App />, services);
 
-    await user.click(await screen.findByRole('button', { name: 'More recent foods' })); // 1
-    await user.click(await screen.findByRole('button', { name: /greek yogurt/i })); // 2
+    await user.click(await screen.findByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('button', { name: 'Recent foods' }));
+    await user.click(await screen.findByRole('button', { name: /greek yogurt/i }));
     expect(screen.getByRole('spinbutton', { name: 'Amount' })).toHaveValue(170);
-    await user.click(screen.getByRole('button', { name: /^log$/i })); // 3
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: /^log$/i }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
     const [logged] = await services.entries.listByDay(today());
     expect(logged).toMatchObject({
       name: 'Greek yogurt',

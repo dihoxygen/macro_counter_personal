@@ -75,24 +75,62 @@ export async function mockApi(
   if (options.text) await page.route((url) => url.pathname === '/api/estimates/text', options.text);
 }
 
-/** The composer on Today, where food is described, photographed or entered (feature 004). */
+export type Meal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
+export type Method = 'Recent meals' | 'Photo' | 'Description' | 'Manual';
+
+/** The add box (feature 010): a floating dialog opened from the + in the tab bar. */
 export function composer(page: Page) {
-  return page.getByRole('region', { name: 'Log food' });
+  return page.getByRole('dialog', { name: 'Add food' });
 }
 
-/** Describes a food in the composer and sends it with Enter. */
-export async function describeFood(page: Page, text: string) {
-  await composer(page).getByLabel('What did you eat?').fill(text);
-  await composer(page).getByLabel('What did you eat?').press('Enter');
+/** A tab in the tab bar: Today, Log, Add food (the +), Trends or More. */
+export function tab(page: Page, name: 'Today' | 'Log' | 'Add food' | 'Trends' | 'More') {
+  return page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true });
 }
 
-/** Logs a food by hand from the composer's Manual method and waits for it in the entry list. */
+/** Opens a screen under More: Goals, Recent foods or Account. */
+export async function openFromMore(page: Page, name: 'Goals' | 'Recent foods' | 'Account') {
+  await tab(page, 'More').click();
+  await page.getByRole('main').getByRole('button', { name, exact: true }).click();
+}
+
+/**
+ * Opens the add box with the +, picks a meal (the one it suggests for the time of day when none is named) and then,
+ * if given, a method.
+ */
+export async function openAdd(page: Page, method?: Method, meal?: Meal) {
+  await tab(page, 'Add food').click();
+  const box = composer(page);
+  if (meal) await box.getByRole('button', { name: new RegExp(`^${meal}`) }).click();
+  else await box.locator('button.choice.suggested').click();
+  if (method) await box.getByRole('button', { name: method, exact: true }).click();
+  return box;
+}
+
+/** Describes a food in the add box's Description step and sends it with Enter. */
+export async function describeFood(page: Page, text: string, meal?: Meal) {
+  const box = await openAdd(page, 'Description', meal);
+  await box.getByLabel('What did you eat?').fill(text);
+  await box.getByLabel('What did you eat?').press('Enter');
+}
+
+/** The day's entries, on the Log tab. */
+export function entries(page: Page) {
+  return page.getByRole('list', { name: 'Entries' });
+}
+
+/** The logged entries in the list, without the "+ Add" buttons of empty meals. */
+export function entryRows(page: Page) {
+  return entries(page).locator('button.entry');
+}
+
+/** Logs a food by hand from the add box's Manual method and waits for it on the Log tab. */
 export async function logManually(
   page: Page,
   food: { name: string; amount: string; kcal: string; protein: string; carbs: string; fat: string },
+  meal?: Meal,
 ) {
-  const box = composer(page);
-  await box.getByRole('button', { name: 'Manual' }).click();
+  const box = await openAdd(page, 'Manual', meal);
   await box.getByLabel('Food name').fill(food.name);
   await box.getByLabel('Amount').fill(food.amount);
   await box.getByLabel('Calories (kcal)').fill(food.kcal);
@@ -100,7 +138,7 @@ export async function logManually(
   await box.getByLabel('Carbs (g)').fill(food.carbs);
   await box.getByLabel('Fat (g)').fill(food.fat);
   await box.getByRole('button', { name: /^save$/i }).click();
-  await expect(page.getByRole('list', { name: /entries/i })).toContainText(food.name);
+  await expect(entries(page)).toContainText(food.name);
 }
 
 /** The inline review card for an AI estimate. */
@@ -108,9 +146,15 @@ export function reviewCard(page: Page) {
   return page.getByRole('region', { name: 'Review estimate' });
 }
 
-/** Reads a labelled total (e.g. "Protein") from the totals panel. */
-export function total(page: Page, label: string) {
-  return page.getByRole('region', { name: /totals/i }).getByRole('group', { name: label });
+/**
+ * Today's total for a nutrient: Calories and Protein from the progress bars in the header (on every screen), Carbs
+ * and Fat from the tiles on the Today tab (read even while another tab is in front).
+ */
+export function total(page: Page, label: 'Calories' | 'Protein' | 'Carbs' | 'Fat') {
+  if (label === 'Calories' || label === 'Protein') {
+    return page.getByRole('banner').getByRole('region', { name: new RegExp(`^${label === 'Calories' ? 'Calorie' : label}`) });
+  }
+  return page.locator('.macro-tiles').getByRole('group', { name: label, includeHidden: true });
 }
 
 /** Extracts the named file part from a multipart/form-data body. */
