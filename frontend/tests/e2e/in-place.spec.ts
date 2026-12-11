@@ -20,6 +20,7 @@ test('an entry opens under its own row, which stays where it was tapped', async 
   await row('Alpha').click();
   const alpha = page.getByRole('form', { name: 'Edit Alpha' });
   await expect(alpha).toBeVisible();
+  await expect(page.locator('.expand')).toHaveAttribute('data-phase', 'open');
   expect((await alpha.boundingBox())!.y).toBeGreaterThan(await top(row('Alpha')));
 
   // Opening a later entry closes the one above it. The tapped row does not jump while that happens.
@@ -27,9 +28,13 @@ test('an entry opens under its own row, which stays where it was tapped', async 
   const samples = await row('Golf').evaluate(async (element) => {
     const tops = [element.getBoundingClientRect().top];
     (element as HTMLElement).click();
-    const start = performance.now();
-    while (performance.now() - start < 250) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+    // For as long as anything slides; what comes after is the scroll that shows what opened.
+    const sliding = () =>
+      [...document.querySelectorAll('.expand')].some((panel) => panel.getAnimations().length > 0);
+    for (;;) {
+      // After the frame's own callbacks, so this reads what is painted.
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      if (!sliding()) break;
       tops.push(element.getBoundingClientRect().top);
     }
     return tops;

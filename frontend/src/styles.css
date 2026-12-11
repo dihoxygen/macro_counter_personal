@@ -271,7 +271,7 @@ button.entry {
   transform: rotate(180deg);
 }
 
-/* Slides open and shut (Expand.tsx, which waits for this duration). */
+/* Slides open and shut (Expand.tsx, which waits for the transition). */
 .expand {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

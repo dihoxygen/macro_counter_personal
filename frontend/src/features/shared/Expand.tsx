@@ -32,21 +32,29 @@ export function Expand({ open, children }: { open: boolean; children: ReactNode 
       (element.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
     }
 
-    const ms = transitionMs(element);
-    const release = phase === 'opening' && ms > 0 ? holdInPlace(row) : undefined;
+    // The slide itself says when it is over. There is none with reduced motion.
+    const slides = element.getAnimations?.() ?? [];
+    const hold = phase === 'opening' && slides.length > 0 ? holdInPlace(row) : undefined;
     const settle = () => {
-      release?.();
+      // Someone who scrolled meanwhile is looking elsewhere: leave the screen where they put it.
+      const undisturbed = hold?.finish() ?? true;
       setPhase(phase === 'opening' ? 'open' : 'closed');
-      if (phase === 'opening') row.scrollIntoView?.({ block: 'nearest', behavior: ms > 0 ? 'smooth' : 'auto' });
+      if (phase === 'opening' && undisturbed) {
+        row.scrollIntoView?.({ block: 'nearest', behavior: slides.length > 0 ? 'smooth' : 'auto' });
+      }
     };
-    if (ms === 0) {
+    if (slides.length === 0) {
       settle();
       return undefined;
     }
-    const timer = setTimeout(settle, ms);
+    let active = true;
+    // A slide cut short (its screen was hidden) counts as over too.
+    void Promise.allSettled(slides.map((slide) => slide.finished)).then(() => {
+      if (active) settle();
+    });
     return () => {
-      clearTimeout(timer);
-      release?.();
+      active = false;
+      hold?.release();
     };
   }, [phase]);
 
@@ -58,9 +66,4 @@ export function Expand({ open, children }: { open: boolean; children: ReactNode 
       </div>
     </div>
   );
-}
-
-/** The transition's length from the stylesheet, which is 0 when the person prefers reduced motion. */
-function transitionMs(element: Element): number {
-  return (parseFloat(getComputedStyle(element).transitionDuration) || 0) * 1000;
 }
