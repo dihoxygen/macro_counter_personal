@@ -3,6 +3,7 @@ import { useServices } from '../../app/services';
 import type { EntryVersion } from '../../data/records';
 import type { DayKey } from '../../domain/types';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
+import { Expand } from '../shared/Expand';
 import { versionSummary } from './EntryHistory';
 
 interface Props {
@@ -39,14 +40,12 @@ export function RecentlyDeleted({ dayKey, refreshKey, onRestored }: Props) {
   };
 
   return (
-    <div className="stack">
-      <div className="row">
-        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          Recently deleted ({deleted.length})
-        </button>
-      </div>
-      {open && (
-        <ul aria-label="Recently deleted entries" className="stack version-list">
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        Recently deleted ({deleted.length})
+      </button>
+      <Expand open={open}>
+        <ul aria-label="Recently deleted entries" className="stack version-list deleted-list">
           {deleted.map((version) => (
             <li key={version.id}>
               <span>{versionSummary(version)}</span>
@@ -56,7 +55,7 @@ export function RecentlyDeleted({ dayKey, refreshKey, onRestored }: Props) {
             </li>
           ))}
         </ul>
-      )}
+      </Expand>
     </div>
   );
 }

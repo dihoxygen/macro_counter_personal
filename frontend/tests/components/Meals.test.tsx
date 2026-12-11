@@ -224,6 +224,13 @@ describe('the entry editor', () => {
 });
 
 describe('EntryList', () => {
+  const nothingOpen = {
+    editing: null,
+    select: () => undefined,
+    closeEditor: () => undefined,
+    changed: () => undefined,
+  };
+
   it('groups entries by meal with a heading and subtotal', () => {
     render(
       <EntryList
@@ -233,7 +240,7 @@ describe('EntryList', () => {
           logged('c', 'Toast', 'breakfast'),
           logged('d', 'Tea', null),
         ]}
-        onSelect={() => undefined}
+        day={nothingOpen} onAddedAgain={() => undefined}
       />,
     );
 
@@ -250,7 +257,7 @@ describe('EntryList', () => {
     render(
       <EntryList
         entries={[logged('a', 'Egg', 'breakfast'), logged('b', 'Soup', 'lunch')]}
-        onSelect={() => undefined}
+        day={nothingOpen} onAddedAgain={() => undefined}
       />,
     );
 
@@ -263,13 +270,13 @@ describe('EntryList', () => {
 
   it('hands back the entry that was picked', async () => {
     const user = userEvent.setup();
-    const onSelect = vi.fn();
+    const select = vi.fn();
     const egg = logged('a', 'Egg', 'breakfast');
-    render(<EntryList entries={[egg]} onSelect={onSelect} />);
+    render(<EntryList entries={[egg]} day={{ ...nothingOpen, select }} onAddedAgain={() => undefined} />);
 
     await user.click(screen.getByRole('button', { name: /egg/i }));
 
-    expect(onSelect).toHaveBeenCalledWith(egg);
+    expect(select).toHaveBeenCalledWith(egg);
   });
 
   // Feature 009 T036 (contracts §3): one row per meal, and subtotals that sum meal totals.
@@ -283,7 +290,7 @@ describe('EntryList', () => {
   });
 
   it('shows a meal as one row with its total and how many foods it holds', () => {
-    render(<EntryList entries={[lunchMeal()]} onSelect={() => undefined} />);
+    render(<EntryList entries={[lunchMeal()]} day={nothingOpen} onAddedAgain={() => undefined} />);
 
     const rows = within(screen.getByRole('list', { name: /entries/i })).getAllByRole('button');
     expect(rows).toHaveLength(1);
@@ -294,7 +301,7 @@ describe('EntryList', () => {
   });
 
   it('shows a one-food entry with its amount, as before', () => {
-    render(<EntryList entries={[logged('a', 'Egg', 'breakfast')]} onSelect={() => undefined} />);
+    render(<EntryList entries={[logged('a', 'Egg', 'breakfast')]} day={nothingOpen} onAddedAgain={() => undefined} />);
 
     const row = screen.getByRole('button', { name: /egg/i });
     expect(row).toHaveTextContent('100 g');
@@ -305,7 +312,7 @@ describe('EntryList', () => {
     render(
       <EntryList
         entries={[lunchMeal(), logged('b', 'Soup', 'lunch')]}
-        onSelect={() => undefined}
+        day={nothingOpen} onAddedAgain={() => undefined}
       />,
     );
 

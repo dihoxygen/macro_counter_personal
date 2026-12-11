@@ -53,7 +53,7 @@ describe('Today tab', () => {
       entry({ name: 'Pasta', mealCategory: 'dinner', macros: { kcal: 600.4, proteinG: 40.26, carbsG: 50, fatG: 20 } }),
     );
 
-    await renderWithServices(<TodayScreen refreshKey={0} onOpenLog={vi.fn()} />, services);
+    await renderWithServices(<TodayScreen refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
 
     expect(await within(await screen.findByRole('group', { name: 'Carbs' })).findByText('80 g')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Fat' })).getByText('30.1 g')).toBeInTheDocument();
@@ -71,19 +71,49 @@ describe('Today tab', () => {
     await services.entries.create(entry({ name: 'Old', mealCategory: null as never }));
     await services.entries.create(entry({ name: 'Yesterday', dayKey: '2000-01-01' }));
 
-    await renderWithServices(<TodayScreen refreshKey={0} onOpenLog={vi.fn()} />, services);
+    await renderWithServices(<TodayScreen refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
 
     const meals = within(screen.getByRole('list', { name: 'Meals today' }));
     expect(await meals.findByRole('button', { name: /Uncategorized100 kcal/ })).toBeInTheDocument();
     expect(meals.getByRole('button', { name: /^Lunch/ })).toHaveTextContent('Not logged yet');
   });
 
-  it('a meal line opens the Log', async () => {
+  // Owner comment on the prototype: things open where they are tapped.
+  it('a meal opens in place to its food and a way to add to it, one meal at a time', async () => {
     const user = userEvent.setup();
-    const onOpenLog = vi.fn();
-    await renderWithServices(<TodayScreen refreshKey={0} onOpenLog={onOpenLog} />);
+    const onAdd = vi.fn();
+    const services = await createTestServices();
+    await services.entries.create(entry({ name: 'Soup' }));
+    await renderWithServices(<TodayScreen refreshKey={0} onAdd={onAdd} onAddedAgain={vi.fn()} />, services);
+    const lunch = await screen.findByRole('button', { name: /^Lunch100 kcal/ });
+    expect(screen.queryByText('Soup')).not.toBeInTheDocument();
+
+    await user.click(lunch);
+    expect(lunch).toHaveAttribute('aria-expanded', 'true');
+    expect(within(lunch.closest('li')!).getByRole('button', { name: /^Soup/ })).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /^Dinner/ }));
-    expect(onOpenLog).toHaveBeenCalled();
+    expect(lunch).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Soup')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Add to Dinner' }));
+    expect(onAdd).toHaveBeenCalledWith('dinner');
+  });
+
+  it('an entry opens under its own row there and can be changed', async () => {
+    const user = userEvent.setup();
+    const services = await createTestServices();
+    await services.entries.create(entry({ name: 'Soup' }));
+    await renderWithServices(<TodayScreen refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
+    await user.click(await screen.findByRole('button', { name: /^Lunch100 kcal/ }));
+    const row = screen.getByRole('button', { name: /^Soup/ });
+    await user.click(row);
+    const editor = within(row.closest('li')!).getByRole('form', { name: 'Edit Soup' });
+    await user.clear(within(editor).getByLabelText('Food name'));
+    await user.type(within(editor).getByLabelText('Food name'), 'Stew');
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: /^Stew/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
   });
 
   it("switches to the new day's empty meals after midnight", async () => {
@@ -92,7 +122,7 @@ describe('Today tab', () => {
       let current = new Date(2026, 9, 8, 23, 59, 0);
       const services = await createTestServices({ now: () => current });
       await services.entries.create(entry({ dayKey: '2026-10-08', name: 'Late snack' }));
-      await renderWithServices(<TodayScreen refreshKey={0} onOpenLog={vi.fn()} />, services);
+      await renderWithServices(<TodayScreen refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
       const lunch = () => screen.getByRole('button', { name: /^Lunch/ });
       await vi.waitFor(() => expect(lunch()).toHaveTextContent('100 kcal'));
 
@@ -115,7 +145,7 @@ describe('Log tab', () => {
     await services.entries.create(entry({ name: 'Late', loggedAt: '2026-10-08T19:00:00.000Z' }));
     await services.entries.create(entry({ name: 'Early', loggedAt: '2026-10-08T07:00:00.000Z' }));
 
-    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
 
     const list = await screen.findByRole('list', { name: /entries/i });
     await within(list).findByText('Late');
@@ -129,7 +159,7 @@ describe('Log tab', () => {
 
   it('shows an earlier day without food as nothing logged', async () => {
     const user = userEvent.setup();
-    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Previous day' }));
     expect(await screen.findByText(/nothing logged yet/i)).toBeInTheDocument();
   });

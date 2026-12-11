@@ -39,7 +39,7 @@ async function setup() {
 describe('changes from another device', () => {
   it('reach the Log without a remount', async () => {
     const { changes, services } = await setup();
-    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} onAddedAgain={() => undefined} />, services);
     expect(await screen.findByRole('list', { name: 'Entries' })).toBeInTheDocument();
 
     await services.entries.create(entry('Banana'));
@@ -118,11 +118,19 @@ describe('changes from another device', () => {
 });
 
 describe('an entry open in the editor', () => {
+  /** Writes as another device would: announced as a remote change only, not as one made here. */
+  async function elsewhere(changes: ReturnType<typeof createChanges>, write: () => Promise<unknown>) {
+    const emit = vi.spyOn(changes, 'emit').mockImplementationOnce(() => undefined);
+    await write();
+    emit.mockRestore();
+    await act(async () => changes.emit(new Set(['entry'])));
+  }
+
   async function openEditor() {
     const user = userEvent.setup();
     const context = await setup();
     const created = await context.services.entries.create(entry('Banana'));
-    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, context.services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} onAddedAgain={() => undefined} />, context.services);
     await user.click(await screen.findByRole('button', { name: /banana/i }));
     const name = await screen.findByRole('textbox', { name: /name/i });
     return { ...context, created, user, name };
@@ -131,8 +139,7 @@ describe('an entry open in the editor', () => {
   it('closes with an announcement when it was deleted elsewhere', async () => {
     const { changes, services, created, name } = await openEditor();
 
-    await services.entries.delete(created.id);
-    await act(async () => changes.emit(new Set(['entry'])));
+    await elsewhere(changes, () => services.entries.delete(created.id));
 
     expect(name).not.toBeInTheDocument();
     expect(await screen.findByText('This entry was deleted on another device')).toBeInTheDocument();
@@ -143,8 +150,10 @@ describe('an entry open in the editor', () => {
     await user.clear(name);
     await user.type(name, 'My edit');
 
-    await services.entries.update(created.id, { name: 'Their edit' });
-    await act(async () => changes.emit(new Set(['entry'])));
+    // Their change also moves it to another meal: its row, which holds the editor, stays put meanwhile (010).
+    await elsewhere(changes, () =>
+      services.entries.update(created.id, { name: 'Their edit', mealCategory: 'dinner' }),
+    );
 
     expect(await screen.findByRole('textbox', { name: /name/i })).toHaveValue('My edit');
   });

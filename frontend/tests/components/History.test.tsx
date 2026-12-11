@@ -191,7 +191,7 @@ describe('RecentlyDeleted', () => {
     const user = userEvent.setup();
     const services = await setup();
     await services.entries.create(banana);
-    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} onAddedAgain={() => undefined} />, services);
 
     await user.click(await screen.findByRole('button', { name: /banana/i }));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
@@ -205,7 +205,7 @@ describe('RecentlyDeleted', () => {
     const entry = await services.entries.create(banana);
     await services.entries.delete(entry.id);
 
-    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} onAddedAgain={() => undefined} />, services);
 
     expect(await screen.findByRole('button', { name: /recently deleted/i })).toBeInTheDocument();
   });
@@ -213,7 +213,7 @@ describe('RecentlyDeleted', () => {
   it('refreshes when another device deletes something', async () => {
     const services = await setup();
     const entry = await services.entries.create(banana);
-    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={() => undefined} onAddedAgain={() => undefined} />, services);
     await screen.findByText(/banana/i);
 
     await services.entries.delete(entry.id);
