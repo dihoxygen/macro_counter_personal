@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { nextDay, previousDay } from '../../domain/days';
 import { formatGrams, formatGramsOfGoal, formatKcal, formatKcalOfGoal } from '../../domain/nutrition/format';
 import type { DayKey, MealCategory } from '../../domain/types';
-import { EntryEditor } from '../today/EntryEditor';
+import type { Logged } from '../add-food/Composer';
 import { EntryList } from '../today/EntryList';
 import { RecentlyDeleted } from '../today/RecentlyDeleted';
 import { useCurrentDayKey } from '../today/useCurrentDayKey';
@@ -13,13 +13,15 @@ interface Props {
   refreshKey: number;
   /** Opens the add box on that meal's ways to add (today only). */
   onAdd: (meal: MealCategory) => void;
+  /** An entry was logged again from its row. */
+  onAddedAgain: (logged: Logged) => void;
 }
 
 /**
  * The Log tab (010): one day's food by meal, with editing and recently deleted entries. It opens on today; the arrows
  * step through earlier days, which replaced the separate Previous days screen (FR-012).
  */
-export function LogView({ refreshKey, onAdd }: Props) {
+export function LogView({ refreshKey, onAdd, onAddedAgain }: Props) {
   const today = useCurrentDayKey();
   // Null follows today, also across midnight.
   const [picked, setPicked] = useState<DayKey | null>(null);
@@ -55,10 +57,14 @@ export function LogView({ refreshKey, onAdd }: Props) {
         </section>
       )}
       {day.notice && <p role="status">{day.notice}</p>}
-      {day.editing && (
-        <EntryEditor key={day.editing.id} entry={day.editing} onClose={day.closeEditor} onChanged={day.changed} />
-      )}
-      <EntryList entries={day.entries} onSelect={day.select} onAdd={isToday ? onAdd : undefined} />
+      {/* Keyed by day, so stepping to another day does not animate one day's rows into the next's. */}
+      <EntryList
+        key={dayKey}
+        entries={day.entries}
+        day={day}
+        onAdd={isToday ? onAdd : undefined}
+        onAddedAgain={onAddedAgain}
+      />
       <RecentlyDeleted dayKey={dayKey} refreshKey={day.reloads + refreshKey} onRestored={day.changed} />
     </div>
   );

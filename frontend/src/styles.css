@@ -16,6 +16,8 @@
   --error: #b3261e;
   --surface-raised: #efefeb;
   --border-subtle: #e5e5e0;
+  --open-time: 0.3s;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light dark;
   font-family:
     system-ui,
@@ -226,6 +228,77 @@ button.entry {
   align-items: flex-start;
 }
 
+/* An entry that opens in place (010): one box holds the row and, when open, its editor. */
+.entry-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.entry-item > button.entry {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: none;
+}
+
+.entry-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.entry-panel {
+  padding: 4px 12px 12px;
+}
+
+.entry-panel > div > .card {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+}
+
+.chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--open-time) var(--ease-out);
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(180deg);
+}
+
+/* Slides open and shut (Expand.tsx, which waits for the transition). */
+.expand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--open-time) var(--ease-out);
+}
+
+.expand[data-phase='closing'] {
+  grid-template-rows: 0fr;
+}
+
+@starting-style {
+  .expand[data-phase='opening'] {
+    grid-template-rows: 0fr;
+  }
+}
+
+.expand-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Focus rings at the edge are not cut off once it is open. */
+.expand[data-phase='open'] > .expand-clip {
+  overflow: visible;
+}
+
 .day-nav {
   justify-content: space-between;
   flex-wrap: nowrap;
@@ -409,6 +482,10 @@ button.entry {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.deleted-list {
+  padding-top: var(--gap);
 }
 
 .version-list > li {
@@ -1064,7 +1141,7 @@ body {
   border-radius: 14px;
 }
 
-.meal-summary button {
+.meal-summary .meal-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1083,6 +1160,17 @@ body {
 
 .meal-summary .muted {
   font-size: 0.9rem;
+}
+
+.meal-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 12px 8px;
+}
+
+.meal-open .entry-list {
+  width: 100%;
 }
 
 /* Log tab */
@@ -1130,4 +1218,38 @@ body {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   font-size: 0.9rem;
+}
+
+/* Menus ease in when they open (010): the add box and its steps, the scrim behind it, and the toast. `translate`
+   leaves the desktop box's own centring transform alone. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+
+.sheet-scrim,
+.sheet-body > * {
+  animation: fade-in 0.22s ease-out;
+}
+
+.sheet,
+.toast {
+  animation: rise-in 0.32s var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

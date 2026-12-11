@@ -2,7 +2,8 @@ import type { LogEntry } from '../../data/records';
 import { groupByCategory, MEAL_CATEGORIES, MEAL_LABELS, type MealGroup } from '../../domain/meals';
 import type { MealCategory } from '../../domain/types';
 import { formatGrams, formatKcal } from '../../domain/nutrition/format';
-import { entryTotal } from '../../domain/nutrition/totals';
+import type { Logged } from '../add-food/Composer';
+import { EntryRows, type OpenEntry } from './EntryRows';
 
 /**
  * The day by meal, each with a subtotal (FR-023). The day's own total is in the progress bars above. On today (010)
@@ -10,11 +11,13 @@ import { entryTotal } from '../../domain/nutrition/totals';
  */
 export function EntryList({
   entries,
-  onSelect,
+  day,
   onAdd,
+  onAddedAgain,
 }: {
   entries: LogEntry[];
-  onSelect: (entry: LogEntry) => void;
+  day: OpenEntry;
+  onAddedAgain: (logged: Logged) => void;
   /** When given, all four meals show and each empty one offers to add to it. */
   onAdd?: (meal: MealCategory) => void;
 }) {
@@ -35,16 +38,7 @@ export function EntryList({
             )}
           </h3>
           {group.entries.length > 0 ? (
-            <ul className="entry-list">
-              {group.entries.map((entry) => (
-                <li key={entry.id}>
-                  <button type="button" className="entry" onClick={() => onSelect(entry)}>
-                    <span className="entry-name">{entry.name}</span>
-                    <span className="muted">{rowDetail(entry)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <EntryRows entries={group.entries} day={day} onAddedAgain={onAddedAgain} />
           ) : (
             <div className="meal-empty">
               <span className="muted">Nothing logged</span>
@@ -78,23 +72,4 @@ function withEmptyMeals(groups: MealGroup<LogEntry>[]): MealGroup<LogEntry>[] {
     ...MEAL_CATEGORIES.map((category) => groups.find((g) => g.category === category) ?? empty(category)),
     ...groups.filter((g) => g.category === null),
   ];
-}
-
-/**
- * A one-food entry shows its amount and macros, as always. A meal shows its total and how many foods it holds
- * (feature 009, contracts §3).
- */
-function rowDetail(entry: LogEntry): string {
-  const total = entryTotal(entry);
-  const macros = `${formatKcal(total.kcal)} · ${formatGrams(total.proteinG)} protein`;
-  if (entry.items.length > 1) return `${macros} · ${entry.items.length} foods`;
-  const { amount, unit } = entry.items[0]!.quantity;
-  return `${formatQuantity(amount, unit)} · ${macros}`;
-}
-
-function formatQuantity(amount: number, unit: string): string {
-  const rounded = Math.round(amount * 10) / 10;
-  return unit === 'serving'
-    ? `${rounded} serving${rounded === 1 ? '' : 's'}`
-    : `${rounded} ${unit}`;
 }

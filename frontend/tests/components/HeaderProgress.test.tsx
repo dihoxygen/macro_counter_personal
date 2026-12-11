@@ -86,7 +86,7 @@ describe('an earlier day on the Log', () => {
     await services.goals.setGoal('2026-10-01', 120);
     await services.goals.setGoal('2026-10-08', 150);
     await services.entries.create(protein('2026-10-07', 100));
-    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
     await user.click(screen.getByRole('button', { name: 'Previous day' }));
 
     const totals = await screen.findByRole('region', { name: 'Day totals' });

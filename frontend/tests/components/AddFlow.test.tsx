@@ -272,11 +272,89 @@ describe('Log tab', () => {
 });
 
 describe('Today tab', () => {
-  it("summarises each meal and leads to the Log tab", async () => {
+  it("summarises each meal and opens it in place", async () => {
     const { user } = await setup([food('Soup', 'lunch', today(), 320)]);
     const meals = screen.getByRole('list', { name: 'Meals today' });
     const lunch = await within(meals).findByRole('button', { name: /Lunch.*320 kcal/ });
     await user.click(lunch);
-    expect(screen.getByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
+    expect(within(meals).getByRole('button', { name: /^Soup/ })).toBeInTheDocument();
+
+    await user.click(within(meals).getByRole('button', { name: '+ Add to Lunch' }));
+    expect(within(dialog()).getByRole('heading', { name: 'Add to Lunch' })).toBeInTheDocument();
+  });
+
+  it('closes an editor left open here when the Log changes that entry, so old values are not saved back', async () => {
+    const { user } = await setup([food('Soup', 'lunch', today(), 320)]);
+    const meals = screen.getByRole('list', { name: 'Meals today' });
+    await user.click(await within(meals).findByRole('button', { name: /Lunch.*320 kcal/ }));
+    await user.click(within(meals).getByRole('button', { name: /^Soup/ }));
+    expect(within(meals).getByRole('form', { name: 'Edit Soup' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    const log = await screen.findByRole('list', { name: 'Entries' });
+    await user.click(within(log).getByRole('button', { name: /^Soup/ }));
+    const name = within(log).getByLabelText('Food name');
+    await user.clear(name);
+    await user.type(name, 'Stew');
+    await user.click(within(log).getByRole('button', { name: 'Save' }));
+    await within(log).findByRole('button', { name: /^Stew/ });
+
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(await within(meals).findByRole('button', { name: /^Stew/ })).toBeInTheDocument();
+    expect(within(meals).queryByRole('form')).not.toBeInTheDocument();
+  });
+});
+
+describe('An entry opened in place', () => {
+  const openSoup = async () => {
+    const context = await setup([food('Soup', 'lunch', today(), 320), food('Bread', 'lunch', today(), 90)]);
+    await context.user.click(screen.getByRole('button', { name: 'Log' }));
+    const log = await screen.findByRole('list', { name: 'Entries' });
+    const row = await within(log).findByRole('button', { name: /^Soup/ });
+    await context.user.click(row);
+    return { ...context, log, row };
+  };
+
+  it('shows its editor under its own row, and only one at a time', async () => {
+    const { user, log, row } = await openSoup();
+    expect(within(row.closest('li')!).getByRole('form', { name: 'Edit Soup' })).toBeInTheDocument();
+
+    const bread = within(log).getByRole('button', { name: /^Bread/ });
+    await user.click(bread);
+    expect(within(bread.closest('li')!).getByRole('form', { name: 'Edit Bread' })).toBeInTheDocument();
+    expect(within(log).getAllByRole('form')).toHaveLength(1);
+  });
+
+  it('closes on a second tap, or on Cancel with focus back on the row', async () => {
+    const { user, log, row } = await openSoup();
+    await user.click(row);
+    expect(within(log).queryByRole('form')).not.toBeInTheDocument();
+
+    await user.click(row);
+    await user.click(within(log).getByRole('button', { name: 'Cancel' }));
+    expect(within(log).queryByRole('form')).not.toBeInTheDocument();
+    expect(row).toHaveFocus();
+  });
+
+  it('Add again logs a copy to the same meal, with Undo', async () => {
+    const { user, log } = await openSoup();
+    await user.click(within(log).getByRole('button', { name: 'Add again' }));
+    expect(await screen.findByText('Added again to Lunch')).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(log).getAllByRole('button', { name: /^Soup/ })).toHaveLength(2));
+    expect(within(log).queryByRole('form')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await vi.waitFor(() => expect(within(log).getAllByRole('button', { name: /^Soup/ })).toHaveLength(1));
+  });
+
+  it('Add again leaves unsaved edits open', async () => {
+    const { user, log } = await openSoup();
+    const name = within(log).getByLabelText('Food name');
+    await user.clear(name);
+    await user.type(name, 'Half-typed');
+    await user.click(within(log).getByRole('button', { name: 'Add again' }));
+    await screen.findByText('Added again to Lunch');
+    expect(within(log).getByLabelText('Food name')).toHaveValue('Half-typed');
   });
 });

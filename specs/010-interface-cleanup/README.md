@@ -19,9 +19,21 @@ remove the big protein card from Today), is the canvas "Interface cleanup", boar
 - A fixed frame (`100dvh`): header, one scrolling screen, tab bar. Only the screen scrolls. The page never does.
 - **Header** on every screen: the title, the date, sync status, and two progress bars: **Calories** (green, striped once over the goal) and **Protein** (blue, "Goal met" once reached). With no goal, each shows today's amount and a "Set a … goal" link.
 - **Tab bar**: Today · Log · **+** · Trends · More. It sits along the bottom of a phone and becomes a 220 px sidebar from 960 px, where the `+` reads "Add food".
-- **Today**: Carbs and Fat tiles and one row per meal ("540 kcal · 12 g protein" or "Not logged yet"). A row opens Log.
+- **Today**: Carbs and Fat tiles and one row per meal ("540 kcal · 12 g protein" or "Not logged yet"). A row opens in place (see *Opening in place*).
 - **Log**: the day grouped by meal, in order: Breakfast, Lunch, Dinner, Snacks, then Uncategorized. An empty meal shows "+ Add", which opens the box on that meal. Previous day / Next day replace the old *Previous days* screen. An earlier day shows its totals against that day's goals. Editing, deleting, Recently deleted and history all work as before.
 - **More**: Goals, Recent foods (the full saved-food list, most used first), Account. These open as sub-screens with ← Back.
+
+### Opening in place (2026-12-10, owner comment on the prototype)
+
+Things open where they are tapped, not at the top of the screen.
+
+- On **Today**, a meal opens under its row to its entries and "+ Add to {Meal}", one meal at a time.
+- On **Today and Log**, an entry opens under its own row to **Add again** and the editor, one entry at a time. A second tap closes it.
+- **Add again** logs a copy to today in the same meal, with Undo. It leaves the editor open if it has been used, so unsaved edits are not lost.
+- The prototype's *Remove* is the editor's existing *Delete*, which still asks first.
+- `Expand` slides content open and shut. Opening one entry closes another above it, so `holdInPlace` scrolls to keep the tapped row still meanwhile. The screen then scrolls only as far as needed to show what opened.
+- The add box, its steps and the toast ease in. With reduced motion set on the device, nothing animates.
+- Today and Log can each hold an editor for the same entry. Saving in one closes the other, so old values are never saved back (`useDayLog`). A change from another device still leaves unsaved edits alone.
 
 ### The add box (`Composer.tsx`)
 
@@ -76,4 +88,5 @@ Behaviour of the box:
 - Playwright:
   - The desktop (1280 px) and mobile (360 px) projects were rewritten for the box and the tabs: layout, touch targets (every view ≥ 44 px), keyboard-only logging and focus containment, photo and camera, meals, goals, offline re-log.
   - The auth/sync projects were updated the same way.
+  - `in-place.spec.ts` runs with animations on and checks that the tapped row stays still. Every other spec runs with reduced motion.
 - The touch-target spec found the header's "Set a … goal" links at 32 px. They are now 44 px targets that still take 32 px of the header.

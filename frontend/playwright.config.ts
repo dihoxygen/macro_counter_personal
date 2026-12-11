@@ -105,6 +105,8 @@ export default defineConfig({
   reporter: 'list',
   use: {
     trace: 'retain-on-failure',
+    // Measurements and clicks should not race the open and close animations; in-place.spec.ts turns them back on.
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: [
     {

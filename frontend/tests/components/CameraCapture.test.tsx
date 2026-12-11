@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CameraCapture } from '../../src/features/add-food/CameraCapture';
 import { describeCameraError, type CameraErrorReason, type CameraSession } from '../../src/media/camera';
@@ -18,6 +18,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Unmount first: an effect still waiting to run would otherwise call the real, unimplemented play().
+  cleanup();
   vi.restoreAllMocks();
   setVisibility('visible');
 });

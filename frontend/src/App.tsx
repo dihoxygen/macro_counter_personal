@@ -88,10 +88,10 @@ export default function App() {
         <main className="app-content">
           {/* Today and Log stay mounted while another screen shows, so an open editor survives a visit (FR-006). */}
           <div hidden={view !== 'today'}>
-            <TodayScreen refreshKey={refreshKey} onOpenLog={() => show('log')} />
+            <TodayScreen refreshKey={refreshKey} onAdd={openAdd} onAddedAgain={logged} />
           </div>
           <div hidden={view !== 'log'}>
-            <LogView refreshKey={refreshKey} onAdd={openAdd} />
+            <LogView refreshKey={refreshKey} onAdd={openAdd} onAddedAgain={logged} />
           </div>
           {view === 'trends' && <TrendsView />}
           {view === 'more' && <MoreMenu onOpen={show} />}

@@ -29,7 +29,7 @@ async function setup() {
   await services.entries.create(entry('2026-10-06', 'Tuesday tuna', 30));
   await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
   await services.entries.create(entry('2026-10-08', 'Thursday tofu', 20));
-  await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+  await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
   // 010: the Log opens on today; earlier days are a step back (formerly the Previous days screen).
   await screen.findByText('Thursday tofu');
   await user.click(screen.getByRole('button', { name: /previous day/i }));
@@ -97,7 +97,7 @@ describe('Log tab: calories of an earlier day against its goal', () => {
     await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
     await services.calorieGoals.setGoal('2026-10-01', 2000);
     await services.calorieGoals.setGoal('2026-10-08', 1800);
-    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
     await showYesterday();
 
     expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('Log tab: calories of an earlier day against its goal', () => {
     const services = await createTestServices({ now: () => now });
     await services.entries.create(entry('2026-10-07', 'Wednesday steak', 40));
     await services.calorieGoals.setGoal('2026-10-08', 1800);
-    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} />, services);
+    await renderWithServices(<LogView refreshKey={0} onAdd={vi.fn()} onAddedAgain={vi.fn()} />, services);
     await showYesterday();
 
     expect(await screen.findByText('Wednesday steak')).toBeInTheDocument();
