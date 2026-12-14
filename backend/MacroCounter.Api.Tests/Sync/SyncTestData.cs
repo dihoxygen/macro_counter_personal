@@ -116,13 +116,13 @@ public static class SyncTestData
 
     /// <summary>The account's settings (feature 011): only the weight unit so far.</summary>
     public static object Settings(Guid id, DateTimeOffset updatedAt, string weightUnit = "lb") => new Dictionary<string, object?>
-        {
-            ["id"] = id,
-            ["createdAt"] = Iso(Start),
-            ["updatedAt"] = Iso(updatedAt),
-            ["schemaVersion"] = 1,
-            ["weightUnit"] = weightUnit,
-        };
+    {
+        ["id"] = id,
+        ["createdAt"] = Iso(Start),
+        ["updatedAt"] = Iso(updatedAt),
+        ["schemaVersion"] = 1,
+        ["weightUnit"] = weightUnit,
+    };
 
     public static object Version(Guid id, Guid entryId, DateTimeOffset updatedAt, DateTimeOffset replacedAt,
         string changeType = "edit", double amount = 120, string? meal = "breakfast", Guid? savedFoodId = null,
