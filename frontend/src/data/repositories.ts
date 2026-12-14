@@ -1,5 +1,14 @@
 import type { DayKey, MealCategory, MealItem } from '../domain/types';
-import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type { Weight, WeightUnit } from '../domain/weight/units';
+import type {
+  CalorieGoal,
+  EntryVersion,
+  LogEntry,
+  ProteinGoal,
+  SavedFood,
+  Settings,
+  WeighIn,
+} from './records';
 
 // UI and domain code use these interfaces only; never IndexedDB directly (Principle III).
 
@@ -66,6 +75,28 @@ export interface CalorieGoalRepository {
   setGoal(effectiveFrom: DayKey, kcal: number | null): Promise<CalorieGoal>;
   /** The full history, oldest first. */
   listAll(): Promise<CalorieGoal[]>;
+}
+
+export type WeighInPatch = Pick<WeighIn, 'weight' | 'dayKey' | 'weighedAt'>;
+
+/** Feature 011: body-weight readings, one a day. */
+export interface WeighInRepository {
+  /** Creates or replaces the day's weigh-in. The weight must be within its unit's bounds; the day must not be in the future. */
+  saveForDay(dayKey: DayKey, weight: Weight, weighedAt: string): Promise<WeighIn>;
+  /** Throws DayTakenError when another weigh-in holds the new day. */
+  update(id: string, patch: WeighInPatch): Promise<WeighIn>;
+  delete(id: string): Promise<void>;
+  forDay(dayKey: DayKey): Promise<WeighIn | null>;
+  /** Oldest day first. */
+  listAll(): Promise<WeighIn[]>;
+}
+
+/** Feature 011: the account's synced settings. */
+export interface SettingsRepository {
+  get(): Promise<Settings | null>;
+  /** 'lb' when nothing was chosen (FR-006). */
+  getWeightUnit(): Promise<WeightUnit>;
+  setWeightUnit(unit: WeightUnit): Promise<Settings>;
 }
 
 /**

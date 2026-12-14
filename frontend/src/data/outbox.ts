@@ -52,7 +52,12 @@ export function pendingCount(db: Db): Promise<number> {
 export async function unsyncedCount(db: Db): Promise<number> {
   const keys = await db.getAllKeys('outbox');
   const visible = keys.filter(
-    (key) => key.startsWith('entry:') || key.startsWith('goal:') || key.startsWith('calorieGoal:'),
+    (key) =>
+      key.startsWith('entry:') ||
+      key.startsWith('goal:') ||
+      key.startsWith('calorieGoal:') ||
+      key.startsWith('weighIn:') ||
+      key.startsWith('settings:'),
   ).length;
   return visible > 0 ? visible : Math.min(keys.length, 1);
 }

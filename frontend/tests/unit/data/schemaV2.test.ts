@@ -1,6 +1,6 @@
 import { openDB } from 'idb';
 import { describe, expect, it } from 'vitest';
-import { openDb, type OutboxItem } from '../../../src/data/db';
+import { openDb, type OutboxItem, SCHEMA_VERSION } from '../../../src/data/db';
 import { toMealRecord } from '../../../src/data/mealConversion';
 
 let n = 0;
@@ -71,6 +71,8 @@ describe('schema v2', () => {
       'proteinGoals',
       'quarantine',
       'savedFoods',
+      'settings',
+      'weighIns',
     ]);
     const tx = db.transaction(['entryVersions', 'outbox']);
     expect([...tx.objectStore('entryVersions').indexNames].sort()).toEqual([
@@ -85,7 +87,7 @@ describe('schema v2', () => {
 
   it('starts a new database at cursor 0 with an empty outbox', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(4);
+    expect(await db.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
     expect(await db.get('meta', 'sync.cursor')).toBe(0);
     expect(await db.get('meta', 'outboxSeq')).toBe(0);
     expect(await db.count('outbox')).toBe(0);
@@ -104,7 +106,7 @@ describe('the v1 to v2 migration', () => {
       toMealRecord({ ...v1Entry('e1', 'Egg'), mealCategory: null } as never),
     );
     expect(entry!.versionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await db.get('meta', 'schemaVersion')).toBe(4);
+    expect(await db.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
     db.close();
   });
 
@@ -175,7 +177,7 @@ describe('the migration to v3', () => {
     expect(await db.get('proteinGoals', 'goal-1')).toEqual(v1Goal);
     expect(await db.get('savedFoods', 'f1')).toMatchObject(v1Food('f1', 'Oats'));
     expect(await db.get('entries', 'e1')).toMatchObject({ name: 'Egg' });
-    expect(await db.get('meta', 'schemaVersion')).toBe(4);
+    expect(await db.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
     db.close();
   });
 });

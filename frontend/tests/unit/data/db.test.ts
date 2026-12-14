@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DB_NAME, openDb, openUserDb, userDbName } from '../../../src/data/db';
+import { DB_NAME, openDb, openUserDb, userDbName, SCHEMA_VERSION } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { runMigrations, type Migration } from '../../../src/data/migrations';
 
@@ -22,6 +22,8 @@ describe('openDb', () => {
       'proteinGoals',
       'quarantine',
       'savedFoods',
+      'settings',
+      'weighIns',
     ]);
 
     const tx = db.transaction(['entries', 'savedFoods', 'proteinGoals']);
@@ -36,9 +38,9 @@ describe('openDb', () => {
     db.close();
   });
 
-  it('writes meta.schemaVersion = 4', async () => {
+  it('writes meta.schemaVersion', async () => {
     const db = await openDb(uniqueName());
-    expect(await db.get('meta', 'schemaVersion')).toBe(4);
+    expect(await db.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
     db.close();
   });
 
@@ -49,7 +51,7 @@ describe('openDb', () => {
     first.close();
     const second = await openDb(name);
     expect(await second.get('meta', 'marker')).toBe(99);
-    expect(await second.get('meta', 'schemaVersion')).toBe(4);
+    expect(await second.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
     second.close();
   });
 });
@@ -125,8 +127,10 @@ describe('per-account databases (FR-016)', () => {
       'proteinGoals',
       'quarantine',
       'savedFoods',
+      'settings',
+      'weighIns',
     ]);
-    expect(await b.get('meta', 'schemaVersion')).toBe(4);
+    expect(await b.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
 
     await new IdbEntryRepository(a).create({
       dayKey: '2026-10-14',

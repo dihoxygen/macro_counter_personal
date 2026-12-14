@@ -171,6 +171,52 @@ describe('pull', () => {
     expect(page.changes).toEqual([{ type: 'calorieGoal', revision: 1, record }]);
   });
 
+  it('reads weigh-ins, their deletions and settings (feature 011)', async () => {
+    const weighIn = {
+      id: 'w1',
+      createdAt: '2026-11-04T08:00:00.000Z',
+      updatedAt: '2026-11-04T08:00:00.000Z',
+      schemaVersion: 1,
+      dayKey: '2026-11-04',
+      weighedAt: '2026-11-04T07:12:00.000Z',
+      weight: { amount: 80.4, unit: 'kg' },
+    };
+    const settings = { ...weighIn, id: 's1', weightUnit: 'kg' } as Record<string, unknown>;
+    delete settings.dayKey;
+    delete settings.weighedAt;
+    delete settings.weight;
+    const changes = [
+      { type: 'weighIn', revision: 1, record: weighIn },
+      { type: 'weighIn', revision: 2, id: 'w0', deleted: true },
+      { type: 'settings', revision: 3, record: settings },
+    ];
+    fetchMock.mockResolvedValue(json({ changes, cursor: 3, hasMore: false, serverNow: 'x' }));
+
+    expect((await syncApi.pull(0)).changes).toEqual(changes);
+  });
+
+  it('rejects a pulled weigh-in out of its unit bounds', async () => {
+    const record = {
+      id: 'w1',
+      createdAt: 'x',
+      updatedAt: 'x',
+      schemaVersion: 1,
+      dayKey: '2026-11-04',
+      weighedAt: 'x',
+      weight: { amount: 19, unit: 'lb' },
+    };
+    fetchMock.mockResolvedValue(
+      json({
+        changes: [{ type: 'weighIn', revision: 1, record }],
+        cursor: 1,
+        hasMore: false,
+        serverNow: 'x',
+      }),
+    );
+
+    await expect(syncApi.pull(0)).rejects.toThrow();
+  });
+
   it('skips a kind of change it does not know, keeping the rest and the cursor', async () => {
     fetchMock.mockResolvedValue(
       json({

@@ -67,6 +67,15 @@ async function buildChange(db: Db, item: OutboxItem): Promise<PushChange | undef
     const record = await db.get('calorieGoals', id);
     return record && { type, op: 'upsert', id, record };
   }
+  if (type === 'weighIn') {
+    if (item.op === 'delete') return { type, op: 'delete', id, deletedAt: item.deletedAt! };
+    const record = await db.get('weighIns', id);
+    return record && { type, op: 'upsert', id, record };
+  }
+  if (type === 'settings') {
+    const record = await db.get('settings', id);
+    return record && { type, op: 'upsert', id, record };
+  }
   const record = await db.get('proteinGoals', id);
   return record && { type, op: 'upsert', id, record };
 }
@@ -127,7 +136,11 @@ export function createSyncEngine({ db, api, changes, now }: Deps): SyncEngine {
         const merges: Merge[] = response.results.flatMap(({ type, id, status, canonicalId }) =>
           status === 'merged' &&
           canonicalId &&
-          (type === 'food' || type === 'goal' || type === 'calorieGoal')
+          (type === 'food' ||
+            type === 'goal' ||
+            type === 'calorieGoal' ||
+            type === 'weighIn' ||
+            type === 'settings')
             ? [{ type, id, canonicalId }]
             : [],
         );

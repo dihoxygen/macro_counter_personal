@@ -6,6 +6,7 @@ import { formatGrams, formatKcal } from '../../domain/nutrition/format';
 import { buildTrend, TREND_RANGES, trendStart, type TrendRange } from '../../domain/nutrition/trends';
 import type { DayKey, Macros } from '../../domain/types';
 import { useRemoteChanges } from '../shared/useRemoteChanges';
+import { WeightCard } from '../weight/WeightCard';
 import { TrendChart } from './TrendChart';
 
 const NO_DATA = 'no data';
@@ -23,7 +24,7 @@ function formatDay(dayKey: DayKey): string {
 }
 
 /** Daily calories and macros over a range, from the entries on this device, so it works offline (FR-033, FR-035). */
-export function TrendsView() {
+export function TrendsView({ onOpenWeighIns }: { onOpenWeighIns?: () => void } = {}) {
   const services = useServices();
   const today = toDayKey(services.now());
   const [range, setRange] = useState<TrendRange>(7);
@@ -53,56 +54,60 @@ export function TrendsView() {
           </button>
         ))}
       </div>
-      {trend && !trend.averages && <p className="muted">Nothing logged in these days.</p>}
-      {trend?.averages && (
-        <>
-          <dl role="group" aria-label="Averages" className="macro-list">
+      <WeightCard range={range} onOpenWeighIns={onOpenWeighIns} />
+      <section className="stack" aria-labelledby="food-heading">
+        <h2 id="food-heading">Food</h2>
+        {trend && !trend.averages && <p className="muted">Nothing logged in these days.</p>}
+        {trend?.averages && (
+          <>
+            <dl role="group" aria-label="Averages" className="macro-list">
+              {MEASURES.map(({ title, pick, format }) => (
+                <div key={title}>
+                  <dt>Average {title.toLowerCase()}</dt>
+                  <dd>{format(pick(trend.averages!))}</dd>
+                </div>
+              ))}
+            </dl>
             {MEASURES.map(({ title, pick, format }) => (
-              <div key={title}>
-                <dt>Average {title.toLowerCase()}</dt>
-                <dd>{format(pick(trend.averages!))}</dd>
-              </div>
+              <TrendChart
+                key={title}
+                title={title}
+                values={trend.days.map((day) => (day.totals ? pick(day.totals) : null))}
+                goals={title === 'Protein' ? trend.days.map((day) => day.goalG) : undefined}
+                summary={`average ${format(pick(trend.averages!))} a day over the last ${trend.days.length} days`}
+              />
             ))}
-          </dl>
-          {MEASURES.map(({ title, pick, format }) => (
-            <TrendChart
-              key={title}
-              title={title}
-              values={trend.days.map((day) => (day.totals ? pick(day.totals) : null))}
-              goals={title === 'Protein' ? trend.days.map((day) => day.goalG) : undefined}
-              summary={`average ${format(pick(trend.averages!))} a day over the last ${trend.days.length} days`}
-            />
-          ))}
-          <div className="trend-table">
-            <table aria-label="Daily values">
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  {MEASURES.map(({ title }) => (
-                    <th key={title} scope="col">
-                      {title}
-                    </th>
-                  ))}
-                  <th scope="col">Goal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trend.days.map(({ dayKey, totals, goalG }) => (
-                  <tr key={dayKey}>
-                    <th scope="row">{formatDay(dayKey)}</th>
-                    {totals ? (
-                      MEASURES.map(({ title, pick, format }) => <td key={title}>{format(pick(totals))}</td>)
-                    ) : (
-                      <td colSpan={MEASURES.length}>{NO_DATA}</td>
-                    )}
-                    <td>{goalG === null ? '–' : formatGrams(goalG)}</td>
+            <div className="trend-table">
+              <table aria-label="Daily values">
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    {MEASURES.map(({ title }) => (
+                      <th key={title} scope="col">
+                        {title}
+                      </th>
+                    ))}
+                    <th scope="col">Goal</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+                </thead>
+                <tbody>
+                  {trend.days.map(({ dayKey, totals, goalG }) => (
+                    <tr key={dayKey}>
+                      <th scope="row">{formatDay(dayKey)}</th>
+                      {totals ? (
+                        MEASURES.map(({ title, pick, format }) => <td key={title}>{format(pick(totals))}</td>)
+                      ) : (
+                        <td colSpan={MEASURES.length}>{NO_DATA}</td>
+                      )}
+                      <td>{goalG === null ? '–' : formatGrams(goalG)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }

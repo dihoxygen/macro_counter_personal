@@ -204,6 +204,8 @@ function AccountData({
         savedFoods: data.savedFoods,
         goals: data.goals,
         calorieGoals: data.calorieGoals,
+        weighIns: data.weighIns,
+        settings: data.settings,
         log: data.log,
         devicePreferences: data.devicePreferences,
         entryVersions: data.entryVersions,

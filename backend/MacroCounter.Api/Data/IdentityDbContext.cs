@@ -41,6 +41,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<ProteinGoalAlias> ProteinGoalAliases => Set<ProteinGoalAlias>();
     public DbSet<CalorieGoalRow> CalorieGoals => Set<CalorieGoalRow>();
     public DbSet<CalorieGoalAlias> CalorieGoalAliases => Set<CalorieGoalAlias>();
+    public DbSet<WeighInRow> WeighIns => Set<WeighInRow>();
+    public DbSet<WeighInAlias> WeighInAliases => Set<WeighInAlias>();
+    public DbSet<UserSettingsRow> UserSettings => Set<UserSettingsRow>();
     public DbSet<SyncState> SyncStates => Set<SyncState>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -409,6 +412,57 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             alias.Property(a => a.AliasId).HasColumnName("alias_id");
             alias.Property(a => a.CanonicalId).HasColumnName("canonical_id");
             alias.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Feature 011: a live weigh-in has a day, a time and a weight within its unit's bounds; a tombstone has none of them.
+        builder.Entity<WeighInRow>(weighIn =>
+        {
+            weighIn.ToTable("weigh_ins", ActivitySchema, t => t.HasCheckConstraint("ck_weigh_ins_weight",
+                "(deleted_at is not null and day_key is null and weighed_at is null and amount is null and unit is null) "
+                + "or (deleted_at is null and day_key is not null and weighed_at is not null and amount is not null and unit is not null "
+                + "and ((unit = 'lb' and amount between 20 and 700) or (unit = 'kg' and amount between 9.0718474 and 317.514659)))"));
+            weighIn.HasKey(w => new { w.UserId, w.Id });
+            weighIn.Property(w => w.UserId).HasColumnName("user_id");
+            weighIn.Property(w => w.Id).HasColumnName("id");
+            weighIn.Property(w => w.CreatedAt).HasColumnName("created_at");
+            weighIn.Property(w => w.EffectiveAt).HasColumnName("effective_at");
+            weighIn.Property(w => w.SchemaVersion).HasColumnName("schema_version");
+            weighIn.Property(w => w.Revision).HasColumnName("revision");
+            weighIn.Property(w => w.DeletedAt).HasColumnName("deleted_at");
+            weighIn.Property(w => w.DayKey).HasColumnName("day_key");
+            weighIn.Property(w => w.WeighedAt).HasColumnName("weighed_at");
+            weighIn.Property(w => w.Amount).HasColumnName("amount");
+            weighIn.Property(w => w.Unit).HasColumnName("unit");
+            weighIn.HasIndex(w => new { w.UserId, w.Revision }).HasDatabaseName("ix_weigh_ins_user_id_revision");
+            weighIn.HasIndex(w => new { w.UserId, w.DayKey }).HasDatabaseName("ux_weigh_ins_natural_key").IsUnique()
+                .HasFilter("deleted_at is null");
+            weighIn.HasOne<AppUser>().WithMany().HasForeignKey(w => w.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<WeighInAlias>(alias =>
+        {
+            alias.ToTable("weigh_in_aliases", ActivitySchema);
+            alias.HasKey(a => new { a.UserId, a.AliasId });
+            alias.Property(a => a.UserId).HasColumnName("user_id");
+            alias.Property(a => a.AliasId).HasColumnName("alias_id");
+            alias.Property(a => a.CanonicalId).HasColumnName("canonical_id");
+            alias.HasOne<AppUser>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserSettingsRow>(settings =>
+        {
+            settings.ToTable("user_settings", ActivitySchema, t =>
+                t.HasCheckConstraint("ck_user_settings_weight_unit", "weight_unit in ('kg', 'lb')"));
+            settings.HasKey(s => s.UserId);
+            settings.Property(s => s.UserId).HasColumnName("user_id");
+            settings.Property(s => s.Id).HasColumnName("id");
+            settings.Property(s => s.CreatedAt).HasColumnName("created_at");
+            settings.Property(s => s.EffectiveAt).HasColumnName("effective_at");
+            settings.Property(s => s.SchemaVersion).HasColumnName("schema_version");
+            settings.Property(s => s.Revision).HasColumnName("revision");
+            settings.Property(s => s.WeightUnit).HasColumnName("weight_unit");
+            settings.HasIndex(s => new { s.UserId, s.Revision }).HasDatabaseName("ix_user_settings_user_id_revision");
+            settings.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<SyncState>(state =>

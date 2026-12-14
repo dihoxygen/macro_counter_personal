@@ -1,6 +1,14 @@
 import { z } from 'zod';
-import { CalorieGoalSchema, EntryVersionSchema, LogEntrySchema, ProteinGoalSchema, SavedFoodSchema } from '../data/records';
-import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from '../data/records';
+import {
+  CalorieGoalSchema,
+  EntryVersionSchema,
+  LogEntrySchema,
+  ProteinGoalSchema,
+  SavedFoodSchema,
+  SettingsSchema,
+  WeighInSchema,
+} from '../data/records';
+import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood, Settings, WeighIn } from '../data/records';
 import { apiFetch } from './http';
 
 // The typed client for /api/sync (specs/007-cross-device-sync/contracts/sync-api.yaml).
@@ -17,15 +25,17 @@ export type PushChange =
   | { type: 'food'; op: 'upsert'; id: string; record: SavedFood }
   | { type: 'goal'; op: 'upsert'; id: string; record: ProteinGoal }
   | { type: 'calorieGoal'; op: 'upsert'; id: string; record: CalorieGoal }
+  | { type: 'weighIn'; op: 'upsert'; id: string; record: WeighIn }
+  | { type: 'settings'; op: 'upsert'; id: string; record: Settings }
   | { type: 'version'; op: 'insert'; id: string; record: PushedVersion }
-  | { type: 'entry'; op: 'delete'; id: string; deletedAt: string };
+  | { type: 'entry' | 'weighIn'; op: 'delete'; id: string; deletedAt: string };
 
 export interface PushRequest {
   clientNow: string;
   changes: PushChange[];
 }
 
-const RecordType = z.enum(['entry', 'food', 'goal', 'calorieGoal', 'version']);
+const RecordType = z.enum(['entry', 'food', 'goal', 'calorieGoal', 'version', 'weighIn', 'settings']);
 
 const PushResponseSchema = z.object({
   revision: z.number().int(),
@@ -46,8 +56,10 @@ const PulledChangeSchema = z.union([
   z.object({ type: z.literal('goal'), revision: z.number().int(), record: ProteinGoalSchema }),
   z.object({ type: z.literal('calorieGoal'), revision: z.number().int(), record: CalorieGoalSchema }),
   z.object({ type: z.literal('version'), revision: z.number().int(), record: EntryVersionSchema }),
+  z.object({ type: z.literal('weighIn'), revision: z.number().int(), record: WeighInSchema }),
+  z.object({ type: z.literal('settings'), revision: z.number().int(), record: SettingsSchema }),
   z.object({
-    type: z.enum(['entry', 'food', 'goal']),
+    type: z.enum(['entry', 'food', 'goal', 'weighIn']),
     revision: z.number().int(),
     id: z.string(),
     deleted: z.literal(true),

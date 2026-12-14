@@ -65,10 +65,6 @@ async function v3Database() {
 }
 
 describe('schema v4', () => {
-  it('is the current version', () => {
-    expect(SCHEMA_VERSION).toBe(4);
-  });
-
   it('converts each entry and version exactly as the shared vectors say', async () => {
     const { name, entry } = await v3Database();
     const db = await openDb(name);
@@ -108,6 +104,6 @@ describe('schema v4', () => {
 
     expect(await db.getAll('calorieGoals')).toEqual([calorieGoal]);
     expect(await db.getAll('savedFoods')).toEqual([food]);
-    expect(await db.get('meta', 'schemaVersion')).toBe(4);
+    expect(await db.get('meta', 'schemaVersion')).toBe(SCHEMA_VERSION);
   });
 });

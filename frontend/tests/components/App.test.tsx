@@ -61,6 +61,26 @@ describe('App shell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
   });
 
+  it('opens Weigh-ins from the Weight card, keeps Trends lit, and goes Back to Trends (feature 011)', async () => {
+    const user = userEvent.setup();
+    const services = await createTestServices();
+    await services.weighIns.saveForDay(
+      toDayKey(new Date()),
+      { amount: 177.3, unit: 'lb' },
+      new Date().toISOString(),
+    );
+    await renderWithServices(<App />, services);
+
+    await user.click(await screen.findByRole('button', { name: 'Trends' }));
+    await user.click(await screen.findByRole('button', { name: /^weigh-ins/i }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Weigh-ins' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trends' })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trends' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trends' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('opens the Account view with sign-out options', async () => {
     const user = userEvent.setup();
     await renderWithServices(<App />);

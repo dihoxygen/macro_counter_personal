@@ -62,6 +62,53 @@ test.describe('the same log on every device (US1)', () => {
     await expect(entryList(c.page)).toContainText('Oats', { timeout: SYNC_TIMEOUT });
   });
 
+  test('a weigh-in, the unit and a deletion reach the other device (feature 011)', async ({
+    browser,
+  }, testInfo) => {
+    const { account, first: a } = await newAccount(browser, testInfo, 'kg');
+    const b = await anotherDevice(browser, testInfo, account);
+    const weight = (page: typeof a.page) => page.getByRole('region', { name: 'Weight' });
+    const latest = (page: typeof a.page) =>
+      weight(page).locator('dt', { hasText: 'Latest' }).locator('xpath=following-sibling::dd');
+    await tab(a.page, 'Trends').click();
+    await tab(b.page, 'Trends').click();
+
+    await weight(a.page).getByLabel("Today's weight").fill('177.3');
+    await weight(a.page).getByRole('button', { name: 'Save' }).click();
+    await weight(a.page)
+      .getByRole('group', { name: 'Unit' })
+      .getByRole('button', { name: 'kg' })
+      .click();
+    await expect(latest(b.page)).toHaveText('80.4 kg', { timeout: SYNC_TIMEOUT });
+
+    // Offline, a changed weigh-in waits, then reaches the other device on reconnecting.
+    await a.context.setOffline(true);
+    await expect(a.page.getByRole('button', { name: 'Offline: will sync later' })).toBeVisible();
+    await weight(a.page).getByLabel("Today's weight").fill('80.2');
+    await weight(a.page).getByRole('button', { name: 'Save' }).click();
+    await expect(latest(a.page)).toHaveText('80.2 kg');
+    await a.context.setOffline(false);
+    await expect(latest(b.page)).toHaveText('80.2 kg', { timeout: SYNC_TIMEOUT });
+    await waitForSynced(a.page);
+    await weight(a.page)
+      .getByRole('button', { name: /^weigh-ins/i })
+      .click();
+    await a.page
+      .getByRole('main')
+      .getByRole('button', { name: /^Today/ })
+      .click();
+    await a.page
+      .getByRole('group', { name: 'Edit weigh-in' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(latest(b.page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+
+    await b.page.reload();
+    await tab(b.page, 'Trends').click();
+    await expect(weight(b.page).getByLabel("Today's weight")).toBeVisible();
+    await expect(latest(b.page)).toHaveCount(0);
+  });
+
   test('a calorie goal set on one device shows on the other (feature 008, SC-004)', async ({
     browser,
   }, testInfo) => {

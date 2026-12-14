@@ -101,6 +101,29 @@ public static class SyncTestData
             ["kcal"] = kcal,
         };
 
+    /// <summary>A weigh-in (feature 011): a weight as typed, with its unit.</summary>
+    public static object WeighIn(Guid id, DateTimeOffset updatedAt, double amount = 177.3, string unit = "lb",
+        string dayKey = "2026-11-04", DateTimeOffset? weighedAt = null) => new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["createdAt"] = Iso(Start),
+            ["updatedAt"] = Iso(updatedAt),
+            ["schemaVersion"] = 1,
+            ["dayKey"] = dayKey,
+            ["weighedAt"] = Iso(weighedAt ?? Start),
+            ["weight"] = new { amount, unit },
+        };
+
+    /// <summary>The account's settings (feature 011): only the weight unit so far.</summary>
+    public static object Settings(Guid id, DateTimeOffset updatedAt, string weightUnit = "lb") => new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["createdAt"] = Iso(Start),
+            ["updatedAt"] = Iso(updatedAt),
+            ["schemaVersion"] = 1,
+            ["weightUnit"] = weightUnit,
+        };
+
     public static object Version(Guid id, Guid entryId, DateTimeOffset updatedAt, DateTimeOffset replacedAt,
         string changeType = "edit", double amount = 120, string? meal = "breakfast", Guid? savedFoodId = null,
         IReadOnlyList<object>? items = null) =>
@@ -126,7 +149,7 @@ public static class SyncTestData
 
     public static object Insert(Guid id, object version) => new { type = "version", op = "insert", id, record = version };
 
-    public static object Delete(Guid id, DateTimeOffset deletedAt) => new { type = "entry", op = "delete", id, deletedAt = Iso(deletedAt) };
+    public static object Delete(Guid id, DateTimeOffset deletedAt, string type = "entry") => new { type, op = "delete", id, deletedAt = Iso(deletedAt) };
 
     /// <summary>Pushes, asserting a 200, and returns the body.</summary>
     public static async Task<JsonElement> PushAsync(this AuthClient client, DateTimeOffset clientNow, params object[] changes)

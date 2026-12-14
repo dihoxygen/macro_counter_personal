@@ -10,6 +10,8 @@ const KEY_PREFIX = {
   food: 'food',
   goal: 'goal',
   calorieGoal: 'calorieGoal',
+  weighIn: 'weighIn',
+  settings: 'settings',
 } as const;
 
 /** Each goal kind keeps one record per day in its own store (008 research R4). */
@@ -40,23 +42,16 @@ export async function applyPulled(
 
   for (const change of pulled) {
     if ('deleted' in change) {
-      if (change.type === 'entry' && !(await isPending(tx, 'entry', change.id))) {
-        await tx.objectStore('entries').delete(change.id);
-        touched.add('entry');
+      const store = DELETABLE_STORE[change.type as keyof typeof DELETABLE_STORE];
+      if (store && !(await isPending(tx, change.type, change.id))) {
+        await tx.objectStore(store).delete(change.id);
+        touched.add(change.type);
       }
     } else if (change.type === 'version') {
       await tx.objectStore('entryVersions').put(change.record);
       touched.add('version');
     } else if (!(await isPending(tx, change.type, change.record.id))) {
-      if (change.type === 'entry') await tx.objectStore('entries').put(change.record);
-      else if (change.type === 'food') await tx.objectStore('savedFoods').put(change.record);
-      else if (
-        !(await replaceGoalForDay(tx, change.type, change.record.id, change.record.effectiveFrom))
-      )
-        continue;
-      else if (change.type === 'goal') await tx.objectStore('proteinGoals').put(change.record);
-      else await tx.objectStore('calorieGoals').put(change.record);
-      touched.add(change.type);
+      if (await writePulled(tx, change)) touched.add(change.type);
     }
   }
 
@@ -65,6 +60,59 @@ export async function applyPulled(
   await purgeExpiredVersions(tx, serverNow);
   await tx.done;
   if (touched.size > 0) changes.emit(touched, 'remote');
+}
+
+/** Kinds a pull can delete: the others are never deleted (feature 011 adds weigh-ins). */
+const DELETABLE_STORE = { entry: 'entries', weighIn: 'weighIns' } as const;
+
+type PulledRecord = Exclude<PulledChange, { deleted: true } | { type: 'version' }>;
+
+/** Writes one pulled record. False when a local record still waiting to be pushed keeps its place. */
+async function writePulled(tx: SyncTransaction, change: PulledRecord): Promise<boolean> {
+  switch (change.type) {
+    case 'entry':
+      await tx.objectStore('entries').put(change.record);
+      return true;
+    case 'food':
+      await tx.objectStore('savedFoods').put(change.record);
+      return true;
+    case 'goal':
+    case 'calorieGoal':
+      if (
+        !(await replaceGoalForDay(tx, change.type, change.record.id, change.record.effectiveFrom))
+      )
+        return false;
+      if (change.type === 'goal') await tx.objectStore('proteinGoals').put(change.record);
+      else await tx.objectStore('calorieGoals').put(change.record);
+      return true;
+    case 'weighIn': {
+      // One weigh-in a day, as for goals: the server merges a raced day, so its record replaces this device's.
+      const local = await tx.objectStore('weighIns').index('dayKey').get(change.record.dayKey);
+      if (!(await replaceUnlessPending(tx, 'weighIn', local?.id, change.record.id))) return false;
+      await tx.objectStore('weighIns').put(change.record);
+      return true;
+    }
+    case 'settings': {
+      // One settings record a person, whatever id the server settled on (research R4).
+      const [local] = await tx.objectStore('settings').getAll(undefined, 1);
+      if (!(await replaceUnlessPending(tx, 'settings', local?.id, change.record.id))) return false;
+      await tx.objectStore('settings').put(change.record);
+      return true;
+    }
+  }
+}
+
+/** Removes a local record a pulled one takes the place of, unless the local one is still waiting to be pushed. */
+async function replaceUnlessPending(
+  tx: SyncTransaction,
+  type: 'weighIn' | 'settings',
+  localId: string | undefined,
+  pulledId: string,
+): Promise<boolean> {
+  if (localId === undefined || localId === pulledId) return true;
+  if (await isPending(tx, type, localId)) return false;
+  await tx.objectStore(type === 'weighIn' ? 'weighIns' : 'settings').delete(localId);
+  return true;
 }
 
 /**
@@ -96,8 +144,16 @@ async function purgeExpiredVersions(tx: SyncTransaction, serverNow: string): Pro
   }
 }
 
+/** Records merged by natural key move to their canonical id. Foods also repoint the meals that link to them. */
+const MOVED_STORE = {
+  goal: 'proteinGoals',
+  calorieGoal: 'calorieGoals',
+  weighIn: 'weighIns',
+  settings: 'settings',
+} as const;
+
 export interface Merge {
-  type: 'food' | GoalType;
+  type: 'food' | keyof typeof MOVED_STORE;
   id: string;
   canonicalId: string;
 }
@@ -119,16 +175,12 @@ export async function applyMerges(
       const local = await foods.get(id);
       await foods.delete(id);
       if (local && !(await foods.get(canonicalId))) await foods.put({ ...local, id: canonicalId });
-    } else if (type === 'goal') {
-      const goals = tx.objectStore('proteinGoals');
-      const local = await goals.get(id);
-      await goals.delete(id);
-      if (local && !(await goals.get(canonicalId))) await goals.put({ ...local, id: canonicalId });
     } else {
-      const goals = tx.objectStore('calorieGoals');
-      const local = await goals.get(id);
-      await goals.delete(id);
-      if (local && !(await goals.get(canonicalId))) await goals.put({ ...local, id: canonicalId });
+      const store = tx.objectStore(MOVED_STORE[type]);
+      const local = await store.get(id);
+      await store.delete(id);
+      if (local && !(await store.get(canonicalId)))
+        await store.put({ ...local, id: canonicalId } as never);
     }
     const key: OutboxKey = `${type}:${id}`;
     await tx.objectStore('outbox').delete(key);

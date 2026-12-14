@@ -11,9 +11,9 @@ public class ActivityDataMigrationTests(PostgresFixture db) : IAsyncLifetime
 
     private static readonly string[] Tables =
         ["log_entries", "entry_versions", "saved_foods", "protein_goals", "saved_food_aliases", "protein_goal_aliases",
-         "calorie_goals", "calorie_goal_aliases", "sync_state"];
+         "calorie_goals", "calorie_goal_aliases", "weigh_ins", "weigh_in_aliases", "user_settings", "sync_state"];
 
-    private static readonly string[] RecordTables = ["log_entries", "entry_versions", "saved_foods", "protein_goals", "calorie_goals"];
+    private static readonly string[] RecordTables = ["log_entries", "entry_versions", "saved_foods", "protein_goals", "calorie_goals", "weigh_ins"];
 
     private Guid _user;
 

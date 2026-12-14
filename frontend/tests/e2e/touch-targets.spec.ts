@@ -139,6 +139,19 @@ test.describe('Touch targets', () => {
     // Trends, More and the screens under it.
     await tab(page, 'Trends').click();
     await expectTouchTargets(page, 'Trends');
+    // The Weight card with a weigh-in, then the Weigh-ins screen with its editor open (feature 011).
+    const weight = page.getByRole('region', { name: 'Weight' });
+    await weight.getByLabel("Today's weight").fill('177.3');
+    await weight.getByRole('button', { name: 'Save' }).click();
+    await expect(weight.getByRole('button', { name: /^weigh-ins/i })).toBeVisible();
+    await expectTouchTargets(page, 'Trends / Weight card');
+    await weight.getByRole('button', { name: /^weigh-ins/i }).click();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^Today/ })
+      .click();
+    await expect(page.getByRole('group', { name: 'Edit weigh-in' })).toBeVisible();
+    await expectTouchTargets(page, 'Weigh-ins / editor');
     await tab(page, 'More').click();
     await expectTouchTargets(page, 'More');
     await openFromMore(page, 'Recent foods');

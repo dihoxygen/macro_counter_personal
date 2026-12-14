@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { MealCategorySchema, UnitSchema, SourceSchema } from '../domain/types';
 import { ChangeTypeSchema } from './records';
+import { WEIGHT_BOUNDS } from '../domain/weight/units';
 
 // The server's validation bounds (data-model.md), checked before a push. Pushes are all or nothing, so one record the
 // server would refuse must be set aside here, or it would block every later change (research R6).
 
-/** Foods, goals and calorie goals are at 1. Entries and versions are meals at 2 since feature 009; 1 is still
+/** Foods, goals, calorie goals, weigh-ins and settings are at 1. Entries and versions are meals at 2 since feature 009; 1 is still
  * accepted by the server and converted, so it is accepted here too (research R2). */
 const SCHEMA_VERSIONS: Record<string, readonly number[]> = { entry: [1, 2], version: [1, 2] };
 const RECORD_SCHEMA_VERSION = 1;
@@ -106,6 +107,25 @@ const schemas = {
     ...Meta,
     effectiveFrom: CalendarDate,
     kcal: z.number().gt(0).max(20_000).nullable(),
+  }),
+  weighIn: z.strictObject({
+    ...Meta,
+    dayKey: CalendarDate,
+    weighedAt: Timestamp,
+    weight: z.discriminatedUnion('unit', [
+      z.strictObject({
+        unit: z.literal('lb'),
+        amount: z.number().min(WEIGHT_BOUNDS.lb.min).max(WEIGHT_BOUNDS.lb.max),
+      }),
+      z.strictObject({
+        unit: z.literal('kg'),
+        amount: z.number().min(WEIGHT_BOUNDS.kg.min).max(WEIGHT_BOUNDS.kg.max),
+      }),
+    ]),
+  }),
+  settings: z.strictObject({
+    ...Meta,
+    weightUnit: z.enum(['kg', 'lb']),
   }),
 };
 

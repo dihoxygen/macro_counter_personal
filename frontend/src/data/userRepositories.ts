@@ -5,6 +5,8 @@ import { IdbEntryRepository } from './entryRepository';
 import { IdbEntryVersionRepository } from './entryVersionRepository';
 import { IdbProteinGoalRepository } from './proteinGoalRepository';
 import { IdbSavedFoodRepository } from './savedFoodRepository';
+import { IdbSettingsRepository } from './settingsRepository';
+import { IdbWeighInRepository } from './weighInRepository';
 
 /**
  * One account's repositories over its database. Every write nudges sync and is announced on `changes` as a local
@@ -22,5 +24,7 @@ export function createUserRepositories(db: Db, changes: Changes, notifySync: () 
     calorieGoals: new IdbCalorieGoalRepository(db, wrote('calorieGoal')),
     // A restore brings an entry back, so it counts as an entry change.
     entryVersions: new IdbEntryVersionRepository(db, wrote('entry')),
+    weighIns: new IdbWeighInRepository(db, wrote('weighIn')),
+    settings: new IdbSettingsRepository(db, wrote('settings')),
   };
 }

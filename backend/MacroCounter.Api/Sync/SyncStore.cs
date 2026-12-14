@@ -148,6 +148,10 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
                 "food" => await UpsertFoodAsync((SavedFoodDto)valid.Record!),
                 "goal" => await UpsertGoalAsync(ProteinGoals, GoalFields.From((ProteinGoalDto)valid.Record!)),
                 "calorieGoal" => await UpsertGoalAsync(CalorieGoals, GoalFields.From((CalorieGoalDto)valid.Record!)),
+                "weighIn" => change.Op == "delete"
+                    ? (await DeleteWeighInAsync(change.Id, Correct(change.DeletedAt!.Value)), null)
+                    : await UpsertWeighInAsync((WeighInDto)valid.Record!),
+                "settings" => await UpsertSettingsAsync((SettingsDto)valid.Record!),
                 _ => (change.Op == "delete"
                     ? await DeleteEntryAsync(change.Id, Correct(change.DeletedAt!.Value))
                     : await UpsertEntryAsync(valid.Index, (LogEntryDto)valid.Record!, restore: change.Op == "restore"), (Guid?)null),
@@ -473,10 +477,162 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
                 """, userId, goal.Id, goal.CreatedAt, effective, goal.SchemaVersion, NextRevision(), goal.EffectiveFrom, goal.Value);
             return (Applied, null);
         }
+
+        // ---- Weigh-ins (feature 011, research R3) ----
+
+        private async Task<Guid?> CanonicalWeighInIdAsync(Guid id) =>
+            await ScalarGuidAsync("select canonical_id from macro_data.weigh_in_aliases where user_id = $1 and alias_id = $2", userId, id);
+
+        /// <summary>The live weigh-in on <paramref name="day"/> other than <paramref name="except"/>, if any.</summary>
+        private Task<Guid?> WeighInOnDayAsync(DateOnly day, Guid except) => ScalarGuidAsync("""
+            select id from macro_data.weigh_ins where user_id = $1 and day_key = $2 and deleted_at is null and id <> $3
+            """, userId, day, except);
+
+        private async Task<(DateTimeOffset EffectiveAt, bool Deleted)?> LoadWeighInAsync(Guid id)
+        {
+            await using var select = scope.Command(
+                "select effective_at, deleted_at is not null from macro_data.weigh_ins where user_id = $1 and id = $2", userId, id);
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+            return await reader.ReadAsync(cancellationToken) ? (reader.GetFieldValue<DateTimeOffset>(0), reader.GetBoolean(1)) : null;
+        }
+
+        private Task<int> RecordWeighInAliasAsync(Guid alias, Guid canonical) => ExecuteAsync(
+            "insert into macro_data.weigh_in_aliases (user_id, alias_id, canonical_id) values ($1, $2, $3) on conflict do nothing",
+            userId, alias, canonical);
+
+        private Task<int> TombstoneWeighInAsync(Guid id, DateTimeOffset deletedAt) => ExecuteAsync("""
+            update macro_data.weigh_ins set deleted_at = $3, effective_at = $3, revision = $4, day_key = null, weighed_at = null,
+                amount = null, unit = null
+            where user_id = $1 and id = $2
+            """, userId, id, deletedAt, NextRevision());
+
+        /// <summary>
+        /// One live weigh-in a day. A push for a day another weigh-in holds is merged into that one, which takes the pushed
+        /// weight only if the push is later. A tombstone never comes back.
+        /// </summary>
+        private async Task<(string Status, Guid? CanonicalId)> UpsertWeighInAsync(WeighInDto weighIn)
+        {
+            var effective = Correct(weighIn.UpdatedAt);
+            var canonical = await CanonicalWeighInIdAsync(weighIn.Id);
+            var own = canonical is null ? await LoadWeighInAsync(weighIn.Id) : null;
+
+            if (canonical is null && own is null)
+            {
+                canonical = await WeighInOnDayAsync(weighIn.DayKey, weighIn.Id);
+                if (canonical is null)
+                {
+                    await ExecuteAsync("""
+                        insert into macro_data.weigh_ins (user_id, id, created_at, effective_at, schema_version, revision, day_key, weighed_at,
+                            amount, unit)
+                        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                        """, userId, weighIn.Id, weighIn.CreatedAt, effective, weighIn.SchemaVersion, NextRevision(), weighIn.DayKey,
+                        weighIn.WeighedAt, weighIn.Weight.Amount, weighIn.Weight.Unit);
+                    return (Applied, null);
+                }
+                await RecordWeighInAliasAsync(weighIn.Id, canonical.Value);
+            }
+            else if (own is { } stored)
+            {
+                if (stored.Deleted || stored.EffectiveAt >= effective)
+                {
+                    await BumpAsync("weigh_ins", weighIn.Id);
+                    return (Superseded, null);
+                }
+                // Moved onto a day another weigh-in holds: that one is canonical, and this one is folded into it.
+                canonical = await WeighInOnDayAsync(weighIn.DayKey, weighIn.Id);
+                if (canonical is null)
+                {
+                    await WriteWeighInAsync(weighIn.Id, weighIn, effective);
+                    return (Applied, null);
+                }
+                await RecordWeighInAliasAsync(weighIn.Id, canonical.Value);
+                await TombstoneWeighInAsync(weighIn.Id, effective);
+            }
+
+            var target = canonical!.Value;
+            if (await LoadWeighInAsync(target) is not { } held || held.Deleted || held.EffectiveAt >= effective)
+            {
+                await BumpAsync("weigh_ins", target);
+                return (Merged, target);
+            }
+            // An alias's day may differ from the canonical row's; the canonical row keeps its own day.
+            await ExecuteAsync("""
+                update macro_data.weigh_ins set effective_at = $3, schema_version = $4, revision = $5, weighed_at = $6, amount = $7, unit = $8
+                where user_id = $1 and id = $2
+                """, userId, target, effective, weighIn.SchemaVersion, NextRevision(), weighIn.WeighedAt, weighIn.Weight.Amount,
+                weighIn.Weight.Unit);
+            return (Merged, target);
+        }
+
+        private Task<int> WriteWeighInAsync(Guid id, WeighInDto weighIn, DateTimeOffset effective) => ExecuteAsync("""
+            update macro_data.weigh_ins set effective_at = $3, schema_version = $4, revision = $5, day_key = $6, weighed_at = $7,
+                amount = $8, unit = $9
+            where user_id = $1 and id = $2
+            """, userId, id, effective, weighIn.SchemaVersion, NextRevision(), weighIn.DayKey, weighIn.WeighedAt, weighIn.Weight.Amount,
+            weighIn.Weight.Unit);
+
+        /// <summary>A later delete leaves a tombstone without the weight; an earlier one loses, and the weigh-in goes out again.</summary>
+        private async Task<string> DeleteWeighInAsync(Guid id, DateTimeOffset effective)
+        {
+            var target = await CanonicalWeighInIdAsync(id) ?? id;
+            switch (await LoadWeighInAsync(target))
+            {
+                case null:
+                    // Never pushed: the tombstone stops a late upsert of the same id from bringing it back.
+                    await ExecuteAsync("""
+                        insert into macro_data.weigh_ins (user_id, id, created_at, effective_at, schema_version, revision, deleted_at)
+                        values ($1, $2, $3, $3, $4, $5, $3)
+                        """, userId, target, effective, SyncValidator.KnownSchemaVersion, NextRevision());
+                    return Applied;
+                case { Deleted: true }:
+                    return Applied;
+                case { } stored when stored.EffectiveAt >= effective:
+                    await BumpAsync("weigh_ins", target);
+                    return Superseded;
+                default:
+                    await TombstoneWeighInAsync(target, effective);
+                    return Applied;
+            }
+        }
+
+        // ---- Settings (feature 011, research R4): one row per person, whatever id a device gave it ----
+
+        private async Task<(string Status, Guid? CanonicalId)> UpsertSettingsAsync(SettingsDto settings)
+        {
+            var effective = Correct(settings.UpdatedAt);
+            Guid storedId;
+            DateTimeOffset storedAt;
+            await using (var select = scope.Command("select id, effective_at from macro_data.user_settings where user_id = $1", userId))
+            await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    await reader.CloseAsync();
+                    await ExecuteAsync("""
+                        insert into macro_data.user_settings (user_id, id, created_at, effective_at, schema_version, revision, weight_unit)
+                        values ($1, $2, $3, $4, $5, $6, $7)
+                        """, userId, settings.Id, settings.CreatedAt, effective, settings.SchemaVersion, NextRevision(), settings.WeightUnit);
+                    return (Applied, null);
+                }
+                (storedId, storedAt) = (reader.GetGuid(0), reader.GetFieldValue<DateTimeOffset>(1));
+            }
+
+            var merged = storedId != settings.Id;
+            if (storedAt >= effective)
+            {
+                await ExecuteAsync("update macro_data.user_settings set revision = $2 where user_id = $1", userId, NextRevision());
+                return merged ? (Merged, storedId) : (Superseded, null);
+            }
+            await ExecuteAsync("""
+                update macro_data.user_settings set effective_at = $2, schema_version = $3, revision = $4, weight_unit = $5
+                where user_id = $1
+                """, userId, effective, settings.SchemaVersion, NextRevision(), settings.WeightUnit);
+            return merged ? (Merged, storedId) : (Applied, null);
+        }
     }
 
     /// <summary>
-    /// Everything after <paramref name="since"/>, oldest first. One repeatable-read snapshot covers all five tables, so a
+    /// Everything after <paramref name="since"/>, oldest first. One repeatable-read snapshot covers all seven tables, so a
     /// push committing partway through cannot leave a change behind the returned cursor.
     /// </summary>
     public async Task<PullResponse> PullAsync(Guid userId, long since, int limit, DateTimeOffset serverNow, CancellationToken cancellationToken)
@@ -550,6 +706,23 @@ public sealed class SyncStore(NpgsqlDataSource dataSource)
             var revision = r.GetInt64(0);
             return (revision, new PulledRecord("calorieGoal", revision, new CalorieGoalDto(r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2),
                 r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetFieldValue<DateOnly>(5), r.IsDBNull(6) ? null : r.GetDouble(6))));
+        });
+
+        await ReadAsync("revision, id, created_at, effective_at, schema_version, deleted_at, day_key, weighed_at, amount, unit", "weigh_ins", r =>
+        {
+            var revision = r.GetInt64(0);
+            return !r.IsDBNull(5)
+                ? (revision, new PulledDeletion("weighIn", revision, r.GetGuid(1)))
+                : (revision, new PulledRecord("weighIn", revision, new WeighInDto(r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2),
+                    r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetFieldValue<DateOnly>(6), r.GetFieldValue<DateTimeOffset>(7),
+                    new WeightDto(r.GetDouble(8), r.GetString(9)))));
+        });
+
+        await ReadAsync("revision, id, created_at, effective_at, schema_version, weight_unit", "user_settings", r =>
+        {
+            var revision = r.GetInt64(0);
+            return (revision, new PulledRecord("settings", revision, new SettingsDto(r.GetGuid(1), r.GetFieldValue<DateTimeOffset>(2),
+                r.GetFieldValue<DateTimeOffset>(3), r.GetInt32(4), r.GetString(5))));
         });
 
         var page = rows.OrderBy(r => r.Revision).Take(limit).ToList();

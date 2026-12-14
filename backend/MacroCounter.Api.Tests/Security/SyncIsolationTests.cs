@@ -79,6 +79,69 @@ public class SyncIsolationTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_weigh_in_or_settings_with_another_users_id_stays_their_own()
+    {
+        var (weighIn, settings) = (Guid.NewGuid(), Guid.NewGuid());
+        await _y.PushAsync(Now, Upsert("weighIn", weighIn, WeighIn(weighIn, Now.AddMinutes(-1), 150)),
+            Upsert("settings", settings, Settings(settings, Now.AddMinutes(-1), "kg")));
+
+        var result = await _x.PushAsync(Now, Upsert("weighIn", weighIn, WeighIn(weighIn, Now, 250)),
+            Upsert("settings", settings, Settings(settings, Now, "lb")));
+
+        Assert.Equal(["applied", "applied"], result.Statuses());
+        Assert.Equal(150, await Sql.Scalar<double>(db.AdminConnectionString,
+            "select amount from macro_data.weigh_ins where user_id = @u and id = @i", ("u", _yUser.Id), ("i", weighIn)));
+        Assert.Equal("kg", await Sql.Scalar<string>(db.AdminConnectionString,
+            "select weight_unit from macro_data.user_settings where user_id = @u", ("u", _yUser.Id)));
+        var theirs = await _y.PullAllAsync();
+        Assert.Equal(150, theirs.Find("weighIn", weighIn)!.Value.GetProperty("record").GetProperty("weight").GetProperty("amount").GetDouble());
+        Assert.Equal("kg", theirs.Find("settings", settings)!.Value.GetProperty("record").GetProperty("weightUnit").GetString());
+    }
+
+    [Fact]
+    public async Task A_weigh_in_on_the_same_day_as_another_users_is_not_merged_into_theirs()
+    {
+        var (theirs, mine) = (Guid.NewGuid(), Guid.NewGuid());
+        await _y.PushAsync(Now, Upsert("weighIn", theirs, WeighIn(theirs, Now, 150)));
+
+        var result = await _x.PushAsync(Now, Upsert("weighIn", mine, WeighIn(mine, Now, 250)));
+
+        Assert.Equal(["applied"], result.Statuses());
+        Assert.Null((await _x.PullAllAsync()).Find("weighIn", theirs));
+        Assert.Null((await _y.PullAllAsync()).Find("weighIn", mine));
+    }
+
+    [Theory]
+    [InlineData("weighIn")]
+    [InlineData("settings")]
+    public async Task A_weigh_in_or_settings_push_without_a_session_is_refused_and_stores_nothing(string type)
+    {
+        var anonymous = new AuthClient(_factory);
+        var id = Guid.NewGuid();
+        var record = type == "weighIn" ? WeighIn(id, Now) : Settings(id, Now);
+
+        var response = await anonymous.PostAsync("/api/sync/push", new { clientNow = Iso(Now), changes = new[] { Upsert(type, id, record) } });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0L, await Sql.Scalar<long>(db.AdminConnectionString,
+            "select (select count(*) from macro_data.weigh_ins) + (select count(*) from macro_data.user_settings)"));
+    }
+
+    [Fact]
+    public async Task Deleting_with_another_users_weigh_in_id_leaves_their_weigh_in_alone()
+    {
+        var id = Guid.NewGuid();
+        await _y.PushAsync(Now, Upsert("weighIn", id, WeighIn(id, Now.AddMinutes(-1), 150)));
+
+        await _x.PushAsync(Now, Delete(id, Now, "weighIn"));
+
+        Assert.Equal(150, await Sql.Scalar<double>(db.AdminConnectionString,
+            "select amount from macro_data.weigh_ins where user_id = @u and id = @i", ("u", _yUser.Id), ("i", id)));
+        var change = (await _y.PullAllAsync()).Find("weighIn", id)!.Value;
+        Assert.Equal(150, change.GetProperty("record").GetProperty("weight").GetProperty("amount").GetDouble());
+    }
+
+    [Fact]
     public async Task Deleting_with_another_users_id_leaves_their_entry_alone()
     {
         var id = Guid.NewGuid();

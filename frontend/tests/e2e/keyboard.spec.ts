@@ -13,6 +13,37 @@ async function tabTo(page: Page, target: Locator, budget: number) {
   await expect(target).toBeFocused();
 }
 
+test('a weight can be logged, opened and changed without the mouse @desktop-only', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await tabTo(page, tab(page, 'Trends'), 8);
+  await page.keyboard.press('Enter');
+
+  const weight = page.getByRole('region', { name: 'Weight' });
+  const field = weight.getByLabel("Today's weight");
+  await tabTo(page, field, 10);
+  await page.keyboard.type('177.3');
+  await page.keyboard.press('Enter');
+  await expect(weight.getByText('177.3 lb').first()).toBeVisible();
+
+  const link = weight.getByRole('button', { name: /^weigh-ins/i });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  const row = page.getByRole('main').getByRole('button', { name: /^Today/ });
+  await tabTo(page, row, 12);
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('group', { name: 'Edit weigh-in' });
+  await tabTo(page, editor.getByLabel('Weight'), 4);
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('176.9');
+  await page.keyboard.press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect(row).toContainText('176.9 lb');
+});
+
 test('a described food can be logged without the mouse @desktop-only', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 8, 12, 0) });
   await mockApi(page, { text: (route) => route.fulfill({ json: estimate(banana) }) });

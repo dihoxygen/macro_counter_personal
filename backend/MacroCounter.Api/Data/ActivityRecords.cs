@@ -131,6 +131,41 @@ public sealed class CalorieGoalAlias
     public Guid CanonicalId { get; set; }
 }
 
+/// <summary>A weigh-in (feature 011). A tombstone keeps only its id and times: the weight is cleared on delete.</summary>
+public sealed class WeighInRow
+{
+    public Guid UserId { get; set; }
+    public Guid Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset EffectiveAt { get; set; }
+    public int SchemaVersion { get; set; }
+    public long Revision { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public DateOnly? DayKey { get; set; }
+    public DateTimeOffset? WeighedAt { get; set; }
+    public double? Amount { get; set; }
+    public string? Unit { get; set; }
+}
+
+public sealed class WeighInAlias
+{
+    public Guid UserId { get; set; }
+    public Guid AliasId { get; set; }
+    public Guid CanonicalId { get; set; }
+}
+
+/// <summary>The account's display settings (feature 011): one row per person.</summary>
+public sealed class UserSettingsRow
+{
+    public Guid UserId { get; set; }
+    public Guid Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset EffectiveAt { get; set; }
+    public int SchemaVersion { get; set; }
+    public long Revision { get; set; }
+    public required string WeightUnit { get; set; }
+}
+
 /// <summary>Per-user sync bookkeeping: the revision counter, and when the sync notice was acknowledged (R2, R7).</summary>
 public sealed class SyncState
 {

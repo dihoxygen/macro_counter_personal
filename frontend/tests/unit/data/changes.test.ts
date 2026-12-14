@@ -79,4 +79,20 @@ describe('createUserRepositories', () => {
       [['food'], 'local'],
     ]);
   });
+
+  it('announces weigh-in and settings writes with their own types (feature 011)', async () => {
+    const { repos, heard } = await setup();
+
+    await repos.weighIns.saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+    await repos.settings.setWeightUnit('kg');
+
+    expect(heard).toEqual([
+      [['weighIn'], 'local'],
+      [['settings'], 'local'],
+    ]);
+  });
 });

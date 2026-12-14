@@ -21,8 +21,8 @@ export function SyncNotice({ onAcknowledge }: { onAcknowledge: () => Promise<voi
     <section className="app stack">
       <h1>Your log is now stored on the server</h1>
       <p>
-        Your log, saved foods and goals are stored on the server, so they appear on every device you
-        sign in on.
+        Your log, saved foods, goals and weigh-ins are stored on the server, so they appear on every
+        device you sign in on.
       </p>
       <p>The owner runs the server and can read this data.</p>
       <p>Photos are never stored.</p>

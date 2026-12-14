@@ -65,6 +65,54 @@ public class SyncPushTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_weigh_in_and_the_settings_are_applied_and_the_weight_is_kept_as_typed()
+    {
+        var (weighIn, settings) = (Guid.NewGuid(), Guid.NewGuid());
+
+        var result = await _client.PushAsync(Now,
+            Upsert("weighIn", weighIn, WeighIn(weighIn, Now, 177.3, "lb")),
+            Upsert("settings", settings, Settings(settings, Now, "kg")));
+
+        Assert.Equal(["applied", "applied"], result.Statuses());
+        Assert.Equal(1L, await Count("weigh_ins"));
+        Assert.Equal(1L, await Count("user_settings"));
+        Assert.Equal(177.3, await Sql.Scalar<double>(db.AdminConnectionString, "select amount from macro_data.weigh_ins where id = @i", ("i", weighIn)));
+        Assert.Equal("lb", await Sql.Scalar<string>(db.AdminConnectionString, "select unit from macro_data.weigh_ins where id = @i", ("i", weighIn)));
+        Assert.Equal("kg", await Sql.Scalar<string>(db.AdminConnectionString, "select weight_unit from macro_data.user_settings where user_id = @u", ("u", _user.Id)));
+    }
+
+    [Fact]
+    public async Task A_weigh_in_outside_the_bounds_rejects_the_whole_push()
+    {
+        var (good, bad) = (Guid.NewGuid(), Guid.NewGuid());
+
+        var response = await _client.PostAsync("/api/sync/push", new
+        {
+            clientNow = Iso(Now),
+            changes = new[] { Upsert("weighIn", good, WeighIn(good, Now)), Upsert("weighIn", bad, WeighIn(bad, Now, 700.1)) },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0L, await Count("weigh_ins"));
+    }
+
+    [Fact]
+    public async Task A_weigh_in_dated_two_days_after_the_servers_date_is_refused()
+    {
+        var id = Guid.NewGuid();
+        var day = DateOnly.FromDateTime(Now.UtcDateTime).AddDays(2).ToString("yyyy-MM-dd");
+
+        var response = await _client.PostAsync("/api/sync/push", new
+        {
+            clientNow = Iso(Now),
+            changes = new[] { Upsert("weighIn", id, WeighIn(id, Now, dayKey: day)) },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0L, await Count("weigh_ins"));
+    }
+
+    [Fact]
     public async Task Sending_the_same_push_again_changes_no_data()
     {
         var id = Guid.NewGuid();

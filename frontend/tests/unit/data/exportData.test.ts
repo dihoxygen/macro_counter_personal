@@ -9,6 +9,8 @@ import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepositor
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { NewEntry } from '../../../src/data/repositories';
 import { IdbSavedFoodRepository } from '../../../src/data/savedFoodRepository';
+import { IdbSettingsRepository } from '../../../src/data/settingsRepository';
+import { IdbWeighInRepository } from '../../../src/data/weighInRepository';
 
 const banana: NewEntry = {
   dayKey: '2026-11-04',
@@ -35,6 +37,12 @@ const sourcesFor = (database: Db) => ({
   goals: new IdbProteinGoalRepository(database),
   calorieGoals: new IdbCalorieGoalRepository(database),
   entryVersions: new IdbEntryVersionRepository(database),
+  weighIns: new IdbWeighInRepository(
+    database,
+    () => {},
+    () => new Date('2026-11-04T12:00:00'),
+  ),
+  settings: new IdbSettingsRepository(database),
 });
 
 let sources: ReturnType<typeof sourcesFor>;
@@ -47,19 +55,29 @@ beforeEach(async () => {
 describe('buildExport', () => {
   it('holds every record type under a versioned header', () => {
     const file = buildExport(
-      { entries: [], savedFoods: [], proteinGoals: [], calorieGoals: [], entryVersions: [] },
+      {
+        entries: [],
+        savedFoods: [],
+        proteinGoals: [],
+        calorieGoals: [],
+        entryVersions: [],
+        weighIns: [],
+        settings: null,
+      },
       new Date('2026-11-04T09:00:00.000Z'),
     );
 
     expect(file).toEqual({
       format: 'macro-counter-export',
-      formatVersion: 3,
+      formatVersion: 4,
       exportedAt: '2026-11-04T09:00:00.000Z',
       entries: [],
       savedFoods: [],
       proteinGoals: [],
       calorieGoals: [],
       entryVersions: [],
+      weighIns: [],
+      settings: null,
     });
   });
 });
@@ -85,6 +103,30 @@ describe('readExport', () => {
       ['2026-11-03', 2150.5],
       ['2026-11-04', null],
     ]);
+  });
+
+  it('holds weigh-ins as typed and the settings record (feature 011)', async () => {
+    await sources.weighIns.saveForDay(
+      '2026-11-03',
+      { amount: 80.45, unit: 'kg' },
+      '2026-11-03T07:00:00.000Z',
+    );
+    await sources.weighIns.saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+
+    const before = await readExport(sources, new Date());
+    await sources.settings.setWeightUnit('kg');
+    const after = await readExport(sources, new Date());
+
+    expect(before.weighIns.map((w) => w.weight)).toEqual([
+      { amount: 80.45, unit: 'kg' },
+      { amount: 177.3, unit: 'lb' },
+    ]);
+    expect(before.settings).toBeNull();
+    expect(after.settings).toMatchObject({ weightUnit: 'kg' });
   });
 
   it('leaves out what only makes sense on this device', async () => {

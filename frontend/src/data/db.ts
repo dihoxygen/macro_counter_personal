@@ -8,15 +8,23 @@ import {
 import { z } from 'zod';
 import { newId } from './ids';
 import { ENTRY_SCHEMA_VERSION, isSingleFoodRecord, toMealRecord } from './mealConversion';
-import type { CalorieGoal, EntryVersion, LogEntry, ProteinGoal, SavedFood } from './records';
+import type {
+  CalorieGoal,
+  EntryVersion,
+  LogEntry,
+  ProteinGoal,
+  SavedFood,
+  Settings,
+  WeighIn,
+} from './records';
 import { runMigrations, type Migration } from './migrations';
 
 /** The single-user database from before feature 003; adopted once by the owner (legacyAdoption.ts). */
 export const DB_NAME = 'macro-counter';
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /**
- * The shape of a food, protein goal or calorie goal on the wire, separate from the database's own version
+ * The shape of a food, protein goal, calorie goal, weigh-in or settings record on the wire, separate from the database's own version
  * (data-model.md). Entries and versions have their own: ENTRY_SCHEMA_VERSION, 2 since feature 009.
  */
 export const RECORD_SCHEMA_VERSION = 1;
@@ -27,6 +35,8 @@ export type OutboxKey =
   | `food:${string}`
   | `goal:${string}`
   | `calorieGoal:${string}`
+  | `weighIn:${string}`
+  | `settings:${string}`
   | `version:${string}`;
 export type OutboxOp = 'upsert' | 'restore' | 'delete' | 'insert';
 
@@ -50,6 +60,8 @@ export interface MacroDb extends DBSchema {
   savedFoods: { key: string; value: SavedFood; indexes: { lastUsedAt: string } };
   proteinGoals: { key: string; value: ProteinGoal; indexes: { effectiveFrom: string } };
   calorieGoals: { key: string; value: CalorieGoal; indexes: { effectiveFrom: string } };
+  weighIns: { key: string; value: WeighIn; indexes: { dayKey: string } };
+  settings: { key: string; value: Settings };
   entryVersions: {
     key: string;
     value: EntryVersion;
@@ -67,6 +79,8 @@ const SYNC_STORES: StoreNames<MacroDb>[] = [
   'savedFoods',
   'proteinGoals',
   'calorieGoals',
+  'weighIns',
+  'settings',
   'entryVersions',
   'outbox',
   'quarantine',
@@ -174,6 +188,21 @@ const migrations: Migration<UpgradeCtx>[] = [
     version: 4,
     up: ({ tx, afterEarlierWork }) => {
       afterEarlierWork(() => convertToMeals(tx));
+    },
+  },
+  {
+    // Feature 011: weigh-ins and settings. The day index is not unique: the server merges a raced day (research R3).
+    // Everything is pulled again once, so weigh-ins this device skipped before it updated arrive (research R11).
+    version: 5,
+    up: ({ db, tx, afterEarlierWork }) => {
+      db.createObjectStore('weighIns', { keyPath: 'id' }).createIndex('dayKey', 'dayKey');
+      db.createObjectStore('settings', { keyPath: 'id' });
+      afterEarlierWork(() =>
+        tx
+          .objectStore('meta')
+          .put(0, 'sync.cursor')
+          .then(() => undefined),
+      );
     },
   },
 ];

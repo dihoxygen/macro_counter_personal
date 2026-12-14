@@ -38,6 +38,38 @@ const rows = () =>
     .slice(1);
 
 describe('TrendsView', () => {
+  it('puts the range first, then Weight, then the food trends under Food (feature 011)', async () => {
+    const services = await setup();
+    await services.entries.create(on(TODAY, 100, 10));
+
+    await renderWithServices(<TrendsView />, services);
+
+    await screen.findByRole('table', { name: /daily values/i });
+    const food = screen.getByRole('region', { name: 'Food' });
+    const weight = screen.getByRole('region', { name: 'Weight' });
+    const range = screen.getByRole('group', { name: 'Range' });
+    expect(range.compareDocumentPosition(weight) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(weight.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(food).getByRole('heading', { name: 'Food' })).toBeInTheDocument();
+    expect(within(food).getByRole('table', { name: /daily values/i })).toBeInTheDocument();
+    expect(within(food).getByRole('group', { name: 'Averages' })).toBeInTheDocument();
+  });
+
+  it('changes the range of both the Weight card and the food trends', async () => {
+    const user = userEvent.setup();
+    const services = await setup();
+    await services.entries.create(on(TODAY, 100, 10));
+    await services.weighIns.saveForDay(TODAY, { amount: 177.3, unit: 'lb' }, now.toISOString());
+    await renderWithServices(<TrendsView />, services);
+    expect(await screen.findByText('7-day change')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '30 days' }));
+
+    expect(await screen.findByText('30-day change')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Weight over 30 days/ })).toBeInTheDocument();
+    expect(rows()).toHaveLength(30);
+  });
+
   it('starts on 7 days, ending today', async () => {
     const services = await setup();
     await services.entries.create(on(TODAY, 100, 10));

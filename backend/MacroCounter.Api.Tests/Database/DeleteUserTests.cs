@@ -9,7 +9,7 @@ public class DeleteUserTests(PostgresFixture db) : IAsyncLifetime
 {
     private static readonly string[] ActivityTables =
         ["log_entries", "entry_versions", "saved_foods", "protein_goals", "saved_food_aliases", "protein_goal_aliases",
-         "calorie_goals", "calorie_goal_aliases", "sync_state"];
+         "calorie_goals", "calorie_goal_aliases", "weigh_ins", "weigh_in_aliases", "user_settings", "sync_state"];
 
     private Guid _yuki;
     private Guid _bob;
@@ -30,6 +30,11 @@ public class DeleteUserTests(PostgresFixture db) : IAsyncLifetime
         insert into macro_data.saved_food_aliases (user_id, alias_id, canonical_id) values (@u, gen_random_uuid(), gen_random_uuid());
         insert into macro_data.protein_goal_aliases (user_id, alias_id, canonical_id) values (@u, gen_random_uuid(), gen_random_uuid());
         insert into macro_data.calorie_goal_aliases (user_id, alias_id, canonical_id) values (@u, gen_random_uuid(), gen_random_uuid());
+        insert into macro_data.weigh_in_aliases (user_id, alias_id, canonical_id) values (@u, gen_random_uuid(), gen_random_uuid());
+        insert into macro_data.weigh_ins (user_id, id, created_at, effective_at, schema_version, revision, day_key, weighed_at, amount, unit)
+        values (@u, gen_random_uuid(), now(), now(), 1, 1, '2026-11-04', now(), 177.3, 'lb');
+        insert into macro_data.user_settings (user_id, id, created_at, effective_at, schema_version, revision, weight_unit)
+        values (@u, gen_random_uuid(), now(), now(), 1, 1, 'kg');
         insert into macro_data.calorie_goals (user_id, id, created_at, effective_at, schema_version, revision, effective_from, kcal)
         values (@u, gen_random_uuid(), now(), now(), 1, 1, '2026-11-04', 2000);
         insert into macro_data.protein_goals (user_id, id, created_at, effective_at, schema_version, revision, effective_from, grams)

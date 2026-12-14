@@ -103,16 +103,23 @@ export async function createTestServices(overrides: Partial<Services> = {}): Pro
   const db = await openDb(`component-test-${++dbCounter}-${Date.now()}`);
   // Overrides may bring their own change bus; the repositories announce writes on the one the app will use.
   const changes = overrides.changes ?? createChanges();
-  const { entries, savedFoods, goals, calorieGoals, entryVersions } = createUserRepositories(db, changes, () => undefined);
+  const { entries, savedFoods, goals, calorieGoals, entryVersions, weighIns, settings } =
+    createUserRepositories(db, changes, () => undefined);
   const log = new LogService(entries, savedFoods);
   const devicePreferences = new IdbDevicePreferences(db);
   const sync = fakeSync();
-  const exportData = () => readExport({ entries, savedFoods, goals, calorieGoals, entryVersions }, new Date());
+  const exportData = () =>
+    readExport(
+      { entries, savedFoods, goals, calorieGoals, entryVersions, weighIns, settings },
+      new Date(),
+    );
   return {
     entries,
     savedFoods,
     goals,
     calorieGoals,
+    weighIns,
+    settings,
     log,
     devicePreferences,
     entryVersions,
@@ -139,6 +146,8 @@ export async function createTestServices(overrides: Partial<Services> = {}): Pro
       savedFoods,
       goals,
       calorieGoals,
+      weighIns,
+      settings,
       log,
       devicePreferences,
       entryVersions,

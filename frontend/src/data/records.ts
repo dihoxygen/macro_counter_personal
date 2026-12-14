@@ -8,6 +8,7 @@ import {
   QuantitySchema,
   SourceSchema,
 } from '../domain/types';
+import { WEIGHT_BOUNDS } from '../domain/weight/units';
 
 export { NameSchema };
 
@@ -81,3 +82,31 @@ export const CalorieGoalSchema = z.object({
   kcal: z.number().gt(0).max(MAX_CALORIE_GOAL_KCAL).nullable(),
 });
 export type CalorieGoal = z.infer<typeof CalorieGoalSchema>;
+
+/** A day key that names a real day: 2026-02-30 is refused. */
+const CalendarDaySchema = DayKeySchema.refine((s) => {
+  const date = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(s);
+}, 'a real calendar date');
+
+const weightIn = (unit: 'kg' | 'lb') =>
+  z.object({
+    amount: z.number().min(WEIGHT_BOUNDS[unit].min).max(WEIGHT_BOUNDS[unit].max),
+    unit: z.literal(unit),
+  });
+
+/** Feature 011: one body-weight reading, kept in the unit it was typed in (data-model.md "WeighIn"). */
+export const WeighInSchema = z.object({
+  ...RecordMeta,
+  dayKey: CalendarDaySchema,
+  weighedAt: z.string(),
+  weight: z.discriminatedUnion('unit', [weightIn('lb'), weightIn('kg')]),
+});
+export type WeighIn = z.infer<typeof WeighInSchema>;
+
+/** Feature 011: the account's display settings, one record per person. No record means pounds. */
+export const SettingsSchema = z.object({
+  ...RecordMeta,
+  weightUnit: z.enum(['kg', 'lb']),
+});
+export type Settings = z.infer<typeof SettingsSchema>;
