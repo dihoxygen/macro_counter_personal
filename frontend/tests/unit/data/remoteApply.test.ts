@@ -13,6 +13,7 @@ import type {
   LogEntry,
   ProteinGoal,
   SavedFood,
+  WeighIn,
 } from '../../../src/data/records';
 import { applyMerges, applyPulled } from '../../../src/data/remoteApply';
 
@@ -90,6 +91,17 @@ const calorieGoal = (
   schemaVersion: 1,
   effectiveFrom,
   kcal,
+});
+
+// Feature 011: weigh-ins are one a day, like goals, and can be deleted, like entries.
+const weighIn = (id: string, dayKey = '2026-11-04', amount = 177.3): WeighIn => ({
+  id,
+  createdAt: NOW,
+  updatedAt: NOW,
+  schemaVersion: 1,
+  dayKey,
+  weighedAt: NOW,
+  weight: { amount, unit: 'lb' },
 });
 
 let db: Db;
@@ -255,6 +267,101 @@ describe('applyPulled', () => {
   });
 });
 
+describe('applyPulled: weigh-ins and settings', () => {
+  it('writes pulled weigh-ins and settings without queueing them, and says so', async () => {
+    const listener = vi.fn();
+    changes.subscribe(listener);
+    const settings = {
+      id: 's1',
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      weightUnit: 'kg' as const,
+    };
+
+    await apply([
+      { type: 'weighIn', revision: 1, record: weighIn('w1') },
+      { type: 'settings', revision: 2, record: settings },
+    ]);
+
+    expect(await db.getAll('weighIns')).toEqual([weighIn('w1')]);
+    expect(await db.getAll('settings')).toEqual([settings]);
+    expect(await peek(db, 10)).toEqual([]);
+    expect([...listener.mock.calls[0]![0]].sort()).toEqual(['settings', 'weighIn']);
+  });
+
+  it('replaces a local weigh-in for the same day under another id', async () => {
+    await db.put('weighIns', weighIn('mine'));
+
+    await apply([
+      { type: 'weighIn', revision: 1, record: weighIn('canonical', '2026-11-04', 176) },
+    ]);
+
+    expect(await db.getAll('weighIns')).toEqual([weighIn('canonical', '2026-11-04', 176)]);
+  });
+
+  it('keeps a pending local weigh-in for the same day, for the push to merge', async () => {
+    await db.put('weighIns', weighIn('mine'));
+    await db.put('outbox', { key: 'weighIn:mine', op: 'upsert', seq: 1 });
+
+    await apply([{ type: 'weighIn', revision: 1, record: weighIn('canonical') }]);
+
+    expect((await db.getAll('weighIns')).map((w) => w.id)).toEqual(['mine']);
+  });
+
+  it('removes a deleted weigh-in, unless a change of its own is waiting', async () => {
+    await db.put('weighIns', weighIn('gone'));
+    await db.put('weighIns', weighIn('edited', '2026-11-05'));
+    await db.put('outbox', { key: 'weighIn:edited', op: 'upsert', seq: 1 });
+
+    await apply([
+      { type: 'weighIn', revision: 1, id: 'gone', deleted: true },
+      { type: 'weighIn', revision: 2, id: 'edited', deleted: true },
+    ]);
+
+    expect((await db.getAll('weighIns')).map((w) => w.id)).toEqual(['edited']);
+  });
+
+  it('keeps one settings record: a pulled one replaces a local one under another id', async () => {
+    await db.put('settings', {
+      id: 'mine',
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      weightUnit: 'lb',
+    });
+    const server = {
+      id: 'server',
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      weightUnit: 'kg' as const,
+    };
+
+    await apply([{ type: 'settings', revision: 1, record: server }]);
+
+    expect(await db.getAll('settings')).toEqual([server]);
+  });
+
+  it('keeps pending local settings, for the push to merge', async () => {
+    const mine = {
+      id: 'mine',
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      weightUnit: 'lb' as const,
+    };
+    await db.put('settings', mine);
+    await db.put('outbox', { key: 'settings:mine', op: 'upsert', seq: 1 });
+
+    await apply([
+      { type: 'settings', revision: 1, record: { ...mine, id: 'server', weightUnit: 'kg' } },
+    ]);
+
+    expect(await db.getAll('settings')).toEqual([mine]);
+  });
+});
+
 describe('changes', () => {
   it('stops telling a listener that unsubscribed', () => {
     const listener = vi.fn();
@@ -321,6 +428,32 @@ describe('applyMerges', () => {
 
     expect((await db.getAll('calorieGoals')).map((g) => g.id)).toEqual(['canonical']);
     expect(await peek(db, 10)).toEqual([]);
+  });
+
+  it('moves a merged weigh-in to its canonical id and drops its queued change', async () => {
+    await db.put('weighIns', weighIn('alias'));
+    await db.put('outbox', { key: 'weighIn:alias', op: 'upsert', seq: 1 });
+
+    await applyMerges(db, [{ type: 'weighIn', id: 'alias', canonicalId: 'canonical' }], changes);
+
+    expect(await db.getAll('weighIns')).toEqual([weighIn('canonical')]);
+    expect(await peek(db, 10)).toEqual([]);
+  });
+
+  it('moves merged settings to the canonical id', async () => {
+    await db.put('settings', {
+      id: 'alias',
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      weightUnit: 'kg',
+    });
+
+    await applyMerges(db, [{ type: 'settings', id: 'alias', canonicalId: 'canonical' }], changes);
+
+    expect((await db.getAll('settings')).map((s) => [s.id, s.weightUnit])).toEqual([
+      ['canonical', 'kg'],
+    ]);
   });
 
   it('drops a queued change for the old id', async () => {

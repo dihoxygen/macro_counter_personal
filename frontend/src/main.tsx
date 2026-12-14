@@ -46,20 +46,25 @@ const services: Services = {
     const db = await openUserDb(userId);
     const changes = createChanges();
     const sync = createSyncService({ db, api: syncApiFor(userId), changes, now: () => new Date() });
-    const { entries, savedFoods, goals, calorieGoals, entryVersions } = createUserRepositories(db, changes, () =>
-      sync.notifyLocalChange(),
-    );
+    const { entries, savedFoods, goals, calorieGoals, entryVersions, weighIns, settings } =
+      createUserRepositories(db, changes, () => sync.notifyLocalChange());
     return {
       entries,
       savedFoods,
       goals,
       calorieGoals,
       entryVersions,
+      weighIns,
+      settings,
       changes,
       sync,
       devicePreferences: new IdbDevicePreferences(db),
       log: new LogService(entries, savedFoods),
-      exportData: () => readExport({ entries, savedFoods, goals, calorieGoals, entryVersions }, new Date()),
+      exportData: () =>
+        readExport(
+          { entries, savedFoods, goals, calorieGoals, entryVersions, weighIns, settings },
+          new Date(),
+        ),
       close: () => db.close(),
     };
   },

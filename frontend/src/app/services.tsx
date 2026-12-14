@@ -15,6 +15,8 @@ import type {
   EntryVersionRepository,
   ProteinGoalRepository,
   SavedFoodRepository,
+  SettingsRepository,
+  WeighInRepository,
 } from '../data/repositories';
 import type { SyncService } from '../sync/syncService';
 
@@ -25,6 +27,10 @@ export interface UserData {
   goals: ProteinGoalRepository;
   /** The daily calorie goal (feature 008). */
   calorieGoals: CalorieGoalRepository;
+  /** Body-weight readings (feature 011). */
+  weighIns: WeighInRepository;
+  /** The account's synced settings, such as the weight unit (feature 011). */
+  settings: SettingsRepository;
   /** Settings such as the last camera used, kept with this account's data (FR-016). */
   devicePreferences: DevicePreferences;
   /** Confirms entries into the log and remembers each food (FR-014). */

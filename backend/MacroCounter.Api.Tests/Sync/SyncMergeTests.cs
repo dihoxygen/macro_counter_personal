@@ -154,6 +154,62 @@ public class SyncMergeTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Two_weigh_ins_for_one_day_become_one_and_the_newer_weight_wins()
+    {
+        await _client.PushAsync(Now, Upsert("weighIn", _first, WeighIn(_first, Now.AddMinutes(-5), 177.3)));
+
+        var push = await _client.PushAsync(Now, Upsert("weighIn", _second, WeighIn(_second, Now, 176.9)));
+
+        AssertMerged(push, _first);
+        Assert.Equal(176.9, await Sql.Scalar<double>(db.AdminConnectionString, "select amount from macro_data.weigh_ins where id = @i", ("i", _first)));
+        Assert.Equal(_first, await Sql.Scalar<Guid>(db.AdminConnectionString,
+            "select canonical_id from macro_data.weigh_in_aliases where alias_id = @a", ("a", _second)));
+        Assert.Equal(1L, await Sql.Scalar<long>(db.AdminConnectionString,
+            "select count(*) from macro_data.weigh_ins where user_id = @u", ("u", _user.Id)));
+    }
+
+    [Fact]
+    public async Task An_older_weigh_in_for_a_taken_day_merges_but_keeps_the_stored_weight()
+    {
+        await _client.PushAsync(Now, Upsert("weighIn", _first, WeighIn(_first, Now, 177.3)));
+
+        var push = await _client.PushAsync(Now, Upsert("weighIn", _second, WeighIn(_second, Now.AddMinutes(-5), 176.9)));
+
+        AssertMerged(push, _first);
+        Assert.Equal(177.3, await Sql.Scalar<double>(db.AdminConnectionString, "select amount from macro_data.weigh_ins where id = @i", ("i", _first)));
+    }
+
+    [Fact]
+    public async Task A_later_change_to_a_weigh_in_alias_reaches_the_canonical_row()
+    {
+        await _client.PushAsync(Now, Upsert("weighIn", _first, WeighIn(_first, Now.AddMinutes(-5), 177.3)));
+        await _client.PushAsync(Now, Upsert("weighIn", _second, WeighIn(_second, Now.AddMinutes(-4), 176.9)));
+
+        var push = await _client.PushAsync(Now, Upsert("weighIn", _second, WeighIn(_second, Now, 176.5)));
+
+        AssertMerged(push, _first);
+        Assert.Equal(176.5, await Sql.Scalar<double>(db.AdminConnectionString, "select amount from macro_data.weigh_ins where id = @i", ("i", _first)));
+    }
+
+    [Fact]
+    public async Task Settings_from_two_devices_are_one_row_and_the_newer_unit_wins()
+    {
+        await _client.PushAsync(Now, Upsert("settings", _first, Settings(_first, Now.AddMinutes(-5), "kg")));
+
+        var push = await _client.PushAsync(Now, Upsert("settings", _second, Settings(_second, Now, "lb")));
+
+        AssertMerged(push, _first);
+        Assert.Equal("lb", await Sql.Scalar<string>(db.AdminConnectionString,
+            "select weight_unit from macro_data.user_settings where user_id = @u", ("u", _user.Id)));
+
+        var older = await _client.PushAsync(Now, Upsert("settings", _second, Settings(_second, Now.AddMinutes(-1), "kg")));
+
+        Assert.Equal("merged", older.GetProperty("results")[0].GetProperty("status").GetString());
+        Assert.Equal("lb", await Sql.Scalar<string>(db.AdminConnectionString,
+            "select weight_unit from macro_data.user_settings where user_id = @u", ("u", _user.Id)));
+    }
+
+    [Fact]
     public async Task A_change_sent_to_an_alias_reaches_the_canonical_row()
     {
         await _client.PushAsync(Now, Upsert("food", _first, Food(_first, Now.AddMinutes(-5), kcal: 100)));

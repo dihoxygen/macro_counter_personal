@@ -984,7 +984,8 @@ body {
   font-size: 0.82rem;
 }
 
-.option-list {
+.option-list,
+.weigh-in-list {
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -996,7 +997,8 @@ body {
 }
 
 .option-list button,
-.option-list > li > button {
+.option-list > li > button,
+.weigh-in-list > li > button {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1010,11 +1012,13 @@ body {
   font-weight: 600;
 }
 
-.option-list > * + * {
+.option-list > * + *,
+.weigh-in-list > * + * {
   border-top: 1px solid var(--border-subtle);
 }
 
-.option-list svg {
+.option-list svg,
+.weigh-in-list > li > button svg {
   flex: none;
   color: var(--accent);
 }
@@ -1252,4 +1256,198 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Feature 011: the Weight card on Trends (contracts/ui-weight.md). Existing tokens only; 44 px targets. */
+.weight-card h2 {
+  margin: 0;
+}
+
+.weight-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0;
+}
+
+.weight-stats dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.weight-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.weight-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weight-log label {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.weight-log-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.weight-log-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch);
+}
+
+.weight-log .error {
+  margin: 0;
+}
+
+.unit-toggle {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.unit-toggle button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.unit-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+
+.unit-toggle [aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.weight-chart {
+  margin: 0;
+}
+
+.weight-chart > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* On a wide screen the chart stops growing, so its labels stay at reading size. */
+  max-height: 200px;
+}
+
+.weight-grid {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.weight-grid-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.weigh-in-dot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.weigh-in-latest {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.weight-average {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.weight-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.weight-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weight-legend svg {
+  height: 12px;
+  width: auto;
+}
+
+/* The Weigh-ins screen (feature 011). */
+.weigh-in-list .weigh-in-when {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.weigh-in-list .weigh-in-when .muted {
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.weigh-in-delta {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.weigh-in-weight {
+  font-variant-numeric: tabular-nums;
+}
+
+.weigh-in-editor {
+  margin: 8px;
+}
+
+.weigh-in-when-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.weigh-in-when-fields label {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+}
+
+.weigh-in-when-fields input {
+  min-height: var(--touch);
+}
+
+.weight-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* A link to another screen points right, not down: it does not open in place. */
+.weight-card-link .chevron {
+  transform: rotate(-90deg);
+}
+
+.weight-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }

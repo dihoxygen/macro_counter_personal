@@ -377,7 +377,9 @@ describe('AuthGate', () => {
         <p>
           data for {(services.entries as unknown as { owner: string }).owner} / ai{' '}
           {services.aiBlockedReason ?? 'allowed'} / calories for{' '}
-          {(services.calorieGoals as unknown as { owner?: string }).owner ?? 'nobody'}
+          {(services.calorieGoals as unknown as { owner?: string }).owner ?? 'nobody'} / weight for{' '}
+          {(services.weighIns as unknown as { owner?: string }).owner ?? 'nobody'} / settings for{' '}
+          {(services.settings as unknown as { owner?: string }).owner ?? 'nobody'}
         </p>
       );
     }
@@ -388,6 +390,8 @@ describe('AuthGate', () => {
         savedFoods: {},
         goals: {},
         calorieGoals: { owner },
+        weighIns: { owner },
+        settings: { owner },
         log: {},
         devicePreferences: {},
         sync: fakeSync(),
@@ -412,7 +416,11 @@ describe('AuthGate', () => {
         },
       );
 
-      expect(await screen.findByText(`data for ${alice.id} / ai allowed / calories for ${alice.id}`)).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          `data for ${alice.id} / ai allowed / calories for ${alice.id} / weight for ${alice.id} / settings for ${alice.id}`,
+        ),
+      ).toBeInTheDocument();
       expect(device.setActiveAccount).toHaveBeenCalledWith({
         userId: alice.id,
         username: 'alice',

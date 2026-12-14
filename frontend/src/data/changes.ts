@@ -1,4 +1,5 @@
-export type ChangedType = 'entry' | 'food' | 'goal' | 'calorieGoal' | 'version';
+export type ChangedType =
+  'entry' | 'food' | 'goal' | 'calorieGoal' | 'version' | 'weighIn' | 'settings';
 
 /** Where a change came from: a pull from another device, or a write on this one (feature 008, research R6). */
 export type ChangeSource = 'remote' | 'local';

@@ -187,6 +187,14 @@ describe('unsyncedCount', () => {
     expect(await unsyncedCount(db)).toBe(2);
   });
 
+  it('counts a weigh-in and a unit change as one change each (feature 011)', async () => {
+    await db.put('outbox', { key: 'weighIn:w1', op: 'upsert', seq: 1 });
+    await db.put('outbox', { key: 'settings:s1', op: 'upsert', seq: 2 });
+    await saveFoodFrom(new IdbSavedFoodRepository(db), banana);
+
+    expect(await unsyncedCount(db)).toBe(2);
+  });
+
   it('is zero when nothing is waiting', async () => {
     expect(await unsyncedCount(db)).toBe(0);
   });

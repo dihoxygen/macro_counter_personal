@@ -121,6 +121,27 @@ public sealed record CalorieGoalDto(
     DateOnly EffectiveFrom,
     double? Kcal);
 
+/// <summary>A body weight as the person typed it (feature 011): never converted when stored.</summary>
+public sealed record WeightDto(double Amount, string Unit);
+
+/// <summary>A weigh-in (feature 011): one live weigh-in per day, merged by day like goals.</summary>
+public sealed record WeighInDto(
+    Guid Id,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int SchemaVersion,
+    DateOnly DayKey,
+    DateTimeOffset WeighedAt,
+    WeightDto Weight);
+
+/// <summary>The account's settings (feature 011): one row per person, whatever id a device gave it.</summary>
+public sealed record SettingsDto(
+    Guid Id,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int SchemaVersion,
+    string WeightUnit);
+
 public sealed record PushResult(string Type, Guid Id, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CanonicalId = null);
 

@@ -70,6 +70,10 @@ public class SyncValidatorTests
     [InlineData("calorieGoal", "delete")]
     [InlineData("calorieGoal", "restore")]
     [InlineData("calorieGoal", "insert")]
+    [InlineData("settings", "delete")]
+    [InlineData("settings", "restore")]
+    [InlineData("weighIn", "restore")]
+    [InlineData("weighIn", "insert")]
     [InlineData("version", "delete")]
     [InlineData("food", "restore")]
     [InlineData("version", "restore")]
@@ -95,12 +99,51 @@ public class SyncValidatorTests
         Assert.Equal("invalid_record", Assert.Single(Validate(change with { Id = Guid.NewGuid() }).Invalid).Reason);
     }
 
+    [Theory]
+    [InlineData("weighIn")]
+    [InlineData("settings")]
+    public void A_weigh_in_or_settings_upsert_is_accepted_and_its_id_must_match(string type)
+    {
+        var change = ChangeFor(type, Vectors["base"]![type]!.AsObject());
+
+        Assert.Empty(Validate(change).Invalid);
+        Assert.Equal("invalid_record", Assert.Single(Validate(change with { Id = Guid.NewGuid() }).Invalid).Reason);
+    }
+
+    [Theory]
+    [InlineData("2026-11-04", true)]
+    [InlineData("2026-11-05", true)]
+    [InlineData("2026-11-06", false)]
+    [InlineData("2027-01-01", false)]
+    public void A_weigh_in_may_be_at_most_one_day_ahead_of_the_servers_utc_date(string dayKey, bool valid)
+    {
+        var record = Vectors["base"]!["weighIn"]!.AsObject().DeepClone().AsObject();
+        record["dayKey"] = dayKey;
+        var serverNow = new DateTimeOffset(2026, 11, 4, 23, 30, 0, TimeSpan.Zero);
+
+        var result = SyncValidator.Validate(new PushRequest(serverNow, [ChangeFor("weighIn", record)]), serverNow);
+
+        if (valid) Assert.Empty(result.Invalid);
+        else Assert.Equal("invalid_record", Assert.Single(result.Invalid).Reason);
+    }
+
     [Fact]
     public void A_delete_needs_its_time()
     {
         var change = new SyncChange("entry", "delete", Guid.NewGuid(), null, null);
 
         Assert.Equal("invalid_record", Assert.Single(Validate(change).Invalid).Reason);
+    }
+
+    [Fact]
+    public void A_weigh_in_delete_is_accepted_with_its_time_and_refused_without()
+    {
+        Assert.Empty(Validate(new SyncChange("weighIn", "delete", Guid.NewGuid(), null, DateTimeOffset.UnixEpoch)).Invalid);
+
+        var result = Validate(ChangeFor("weighIn", Vectors["base"]!["weighIn"]!.AsObject()),
+            new SyncChange("weighIn", "delete", Guid.NewGuid(), null, null));
+
+        Assert.Equal(1, Assert.Single(result.Invalid).Index);
     }
 
     [Fact]

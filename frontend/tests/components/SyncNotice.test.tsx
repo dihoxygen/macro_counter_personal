@@ -26,7 +26,7 @@ describe('SyncGate', () => {
 
     await screen.findByRole('heading', { name: /stored on the server/i });
     const text = document.body.textContent;
-    expect(text).toMatch(/log, saved foods and goals/i);
+    expect(text).toMatch(/log, saved foods, goals and weigh-ins/i);
     expect(text).toMatch(/owner .*can read/i);
     expect(text).toMatch(/photos are never stored/i);
     expect(text).toMatch(/90 days/i);

@@ -19,7 +19,7 @@ public static class SyncValidator
 {
     public const int MaxChanges = 200;
 
-    /// <summary>Foods, goals and calorie goals.</summary>
+    /// <summary>Foods, goals, calorie goals, weigh-ins and settings.</summary>
     public const int KnownSchemaVersion = 1;
 
     /// <summary>Entries and versions are meals since feature 009. A v1 push from a stale tab is still accepted, then converted.</summary>
@@ -34,27 +34,38 @@ public static class SyncValidator
     private const double MaxCalorieGoal = 20_000;
     private const int MaxNameLength = 120;
 
+    // Feature 011 (data-model.md): 20–700 lb, and the same weights in kilograms. The device's bounds are the same numbers.
+    private const double MinPounds = 20;
+    private const double MaxPounds = 700;
+    private const double MinKilograms = 9.0718474;
+    private const double MaxKilograms = 317.514659;
+
     public static readonly string InvalidRecord = AuditLog.Code(AuditReason.InvalidRecord);
     public static readonly string UnknownSchemaVersion = AuditLog.Code(AuditReason.UnknownSchemaVersion);
 
-    public static SyncValidation Validate(PushRequest request)
+    /// <param name="serverNow">The server's time: a weigh-in may be dated at most one day after its UTC date, since the
+    /// device's day can be ahead of UTC (research R5). Without it that check is skipped.</param>
+    public static SyncValidation Validate(PushRequest request, DateTimeOffset? serverNow = null)
     {
+        var latestDay = serverNow is { } now ? DateOnly.FromDateTime(now.UtcDateTime).AddDays(1) : DateOnly.MaxValue;
         if (request.Changes.Count > MaxChanges) return new SyncValidation([], [], TooMany: true);
 
         var valid = new List<ValidChange>(request.Changes.Count);
         var invalid = new List<InvalidChange>();
         for (var index = 0; index < request.Changes.Count; index++)
         {
-            var (record, reason) = Check(request.Changes[index]);
+            var (record, reason) = Check(request.Changes[index], latestDay);
             if (reason is null) valid.Add(new ValidChange(index, request.Changes[index], record));
             else invalid.Add(new InvalidChange(index, reason));
         }
         return new SyncValidation(valid, invalid, TooMany: false);
     }
 
-    private static (object? Record, string? Reason) Check(SyncChange change) => (change.Type, change.Op) switch
+    private static (object? Record, string? Reason) Check(SyncChange change, DateOnly latestDay) => (change.Type, change.Op) switch
     {
-        ("entry", "delete") => change.DeletedAt is null ? (null, InvalidRecord) : (null, null),
+        ("entry" or "weighIn", "delete") => change.DeletedAt is null ? (null, InvalidRecord) : (null, null),
+        ("weighIn", "upsert") => Read<WeighInDto>(change, w => w.Id, w => IsValid(w) && w.DayKey <= latestDay, KnownSchemaVersion),
+        ("settings", "upsert") => Read<SettingsDto>(change, s => s.Id, s => IsWeightUnit(s.WeightUnit), KnownSchemaVersion),
         ("entry", "upsert" or "restore") => SchemaVersionOf(change) == LegacyEntrySchemaVersion
             ? Read<LogEntryV1Dto>(change, e => e.Id, IsValid, LegacyEntrySchemaVersion, e => e.ToV2())
             : Read<LogEntryDto>(change, e => e.Id, IsValid, EntrySchemaVersion),
@@ -121,6 +132,15 @@ public static class SyncValidator
 
     private static bool IsValid(CalorieGoalDto g) =>
         g.Kcal is null || (double.IsFinite(g.Kcal.Value) && g.Kcal > 0 && g.Kcal <= MaxCalorieGoal);
+
+    private static bool IsValid(WeighInDto w) => w.Weight is { } weight && double.IsFinite(weight.Amount) && weight.Unit switch
+    {
+        "lb" => weight.Amount is >= MinPounds and <= MaxPounds,
+        "kg" => weight.Amount is >= MinKilograms and <= MaxKilograms,
+        _ => false,
+    };
+
+    private static bool IsWeightUnit(string unit) => unit is "kg" or "lb";
 
     private static bool IsName(string name) => name.Trim().Length > 0 && name.Length <= MaxNameLength;
 

@@ -146,6 +146,30 @@ async function logMeal(page: Page, foods: string[], check?: (view: string) => Pr
 }
 
 // Feature 009 T069: nothing in the meal views overflows sideways or hides, at 360 px and on desktop.
+test('Trends with the Weight card and the Weigh-ins screen fit the screen (feature 011)', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto('/');
+  await tab(page, 'Trends').click();
+  const weight = page.getByRole('region', { name: 'Weight' });
+  await weight.getByLabel("Today's weight").fill('177.3');
+  await weight.getByRole('button', { name: 'Save' }).click();
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  await expect(weight.getByRole('img', { name: /^Weight over 7 days/ })).toBeVisible();
+  expect(await fits()).toBe(true);
+
+  await weight.getByRole('button', { name: /^weigh-ins/i }).click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Today/ })
+    .click();
+  await expect(page.getByRole('group', { name: 'Edit weigh-in' })).toBeVisible();
+  expect(await fits()).toBe(true);
+  const editorBox = await page.getByRole('group', { name: 'Edit weigh-in' }).boundingBox();
+  expect(editorBox!.x + editorBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
 test('the meal views fit the screen @meals', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');

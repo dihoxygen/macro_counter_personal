@@ -10,10 +10,11 @@ import { Toast, type ToastMessage } from './features/shell/Toast';
 import { SyncStatus } from './features/sync/SyncStatus';
 import { TodayScreen } from './features/today/TodayScreen';
 import { TrendsView } from './features/trends/TrendsView';
+import { WeighInList } from './features/weight/WeighInList';
 import { useServices } from './app/services';
 import type { MealCategory } from './domain/types';
 
-export type View = Tab | 'goal' | 'recent' | 'account';
+export type View = Tab | 'goal' | 'recent' | 'account' | 'weighIns';
 
 const TITLES: Record<View, string> = {
   today: 'Today',
@@ -23,10 +24,14 @@ const TITLES: Record<View, string> = {
   goal: 'Goals',
   recent: 'Recent foods',
   account: 'Account',
+  weighIns: 'Weigh-ins',
 };
 
 /** Screens reached from More, which keeps their tab lit. */
 const UNDER_MORE: readonly View[] = ['goal', 'recent', 'account'];
+
+/** Screens reached from Trends, which keeps its tab lit; Back returns to Trends (feature 011). */
+const UNDER_TRENDS: readonly View[] = ['weighIns'];
 
 /**
  * The app frame (010): a fixed header with today's calorie and protein bars, one scrolling screen, and the tab bar.
@@ -64,8 +69,12 @@ export default function App() {
     if (!undo) setView('log');
   };
 
-  const tab: Tab = UNDER_MORE.includes(view) ? 'more' : (view as Tab);
-  const sub = UNDER_MORE.includes(view);
+  const tab: Tab = UNDER_MORE.includes(view)
+    ? 'more'
+    : UNDER_TRENDS.includes(view)
+      ? 'trends'
+      : (view as Tab);
+  const sub = UNDER_MORE.includes(view) || UNDER_TRENDS.includes(view);
 
   return (
     <div className="app">
@@ -75,7 +84,11 @@ export default function App() {
         <header className="app-header">
           <div className="app-title-row">
             {sub && (
-              <button type="button" className="back-button" onClick={() => show(backTo)}>
+              <button
+                type="button"
+                className="back-button"
+                onClick={() => show(UNDER_TRENDS.includes(view) ? 'trends' : backTo)}
+              >
                 ← Back
               </button>
             )}
@@ -93,7 +106,8 @@ export default function App() {
           <div hidden={view !== 'log'}>
             <LogView refreshKey={refreshKey} onAdd={openAdd} onAddedAgain={logged} />
           </div>
-          {view === 'trends' && <TrendsView />}
+          {view === 'trends' && <TrendsView onOpenWeighIns={() => show('weighIns')} />}
+          {view === 'weighIns' && <WeighInList onBack={() => show('trends')} />}
           {view === 'more' && <MoreMenu onOpen={show} />}
           {view === 'recent' && <RecentFoods onLogged={() => show('log')} />}
           {view === 'goal' && <GoalSettings onSaved={() => show(backTo)} />}

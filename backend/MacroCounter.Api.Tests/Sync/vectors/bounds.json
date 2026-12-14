@@ -63,6 +63,25 @@
       "effectiveFrom": "2026-11-04",
       "kcal": 2000
     },
+    "weighIn": {
+      "id": "99999999-9999-4999-8999-999999999999",
+      "createdAt": "2026-11-04T08:00:00.000Z",
+      "updatedAt": "2026-11-04T08:00:00.000Z",
+      "schemaVersion": 1,
+      "dayKey": "2026-11-04",
+      "weighedAt": "2026-11-04T07:12:00.000Z",
+      "weight": {
+        "amount": 177.3,
+        "unit": "lb"
+      }
+    },
+    "settings": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "createdAt": "2026-11-04T08:00:00.000Z",
+      "updatedAt": "2026-11-04T08:00:00.000Z",
+      "schemaVersion": 1,
+      "weightUnit": "lb"
+    },
     "version": {
       "id": "55555555-5555-4555-8555-555555555555",
       "entryId": "11111111-1111-4111-8111-111111111111",
@@ -188,6 +207,33 @@
     {"name": "v2 entry without items, v1 fields", "type": "entry", "patch": {"quantity": {"amount": 120, "unit": "g"}, "macros": {"kcal": 107, "proteinG": 1.3, "carbsG": 27.5, "fatG": 0.4}, "source": "manual", "savedFoodId": null}, "valid": false, "remove": ["items"], "reason": "invalid_record"},
     {"name": "unknown version schema 3", "type": "version", "patch": {"schemaVersion": 3}, "valid": false, "reason": "unknown_schema_version"},
     {"name": "food schema 2 is unknown", "type": "food", "patch": {"schemaVersion": 2}, "valid": false, "reason": "unknown_schema_version"},
-    {"name": "goal schema 2 is unknown", "type": "goal", "patch": {"schemaVersion": 2}, "valid": false, "reason": "unknown_schema_version"}
+    {"name": "goal schema 2 is unknown", "type": "goal", "patch": {"schemaVersion": 2}, "valid": false, "reason": "unknown_schema_version"},
+    {"name": "weigh-in as given", "type": "weighIn", "patch": {}, "valid": true},
+    {"name": "settings as given", "type": "settings", "patch": {}, "valid": true},
+    {"name": "weight 20 lb", "type": "weighIn", "patch": {"weight": {"amount": 20, "unit": "lb"}}, "valid": true},
+    {"name": "weight 700 lb", "type": "weighIn", "patch": {"weight": {"amount": 700, "unit": "lb"}}, "valid": true},
+    {"name": "weight 19.9 lb", "type": "weighIn", "patch": {"weight": {"amount": 19.9, "unit": "lb"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight 700.1 lb", "type": "weighIn", "patch": {"weight": {"amount": 700.1, "unit": "lb"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight 0 lb", "type": "weighIn", "patch": {"weight": {"amount": 0, "unit": "lb"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight -1 lb", "type": "weighIn", "patch": {"weight": {"amount": -1, "unit": "lb"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight as text", "type": "weighIn", "patch": {"weight": {"amount": "177", "unit": "lb"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight 9.0718474 kg", "type": "weighIn", "patch": {"weight": {"amount": 9.0718474, "unit": "kg"}}, "valid": true},
+    {"name": "weight 80.4 kg", "type": "weighIn", "patch": {"weight": {"amount": 80.4, "unit": "kg"}}, "valid": true},
+    {"name": "weight 317.514659 kg", "type": "weighIn", "patch": {"weight": {"amount": 317.514659, "unit": "kg"}}, "valid": true},
+    {"name": "weight 9 kg", "type": "weighIn", "patch": {"weight": {"amount": 9, "unit": "kg"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight 317.6 kg", "type": "weighIn", "patch": {"weight": {"amount": 317.6, "unit": "kg"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight unit st", "type": "weighIn", "patch": {"weight": {"amount": 70, "unit": "st"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight unit KG", "type": "weighIn", "patch": {"weight": {"amount": 80, "unit": "KG"}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weight with an extra key", "type": "weighIn", "patch": {"weight": {"amount": 177.3, "unit": "lb", "kg": 80.4}}, "valid": false, "reason": "invalid_record"},
+    {"name": "weigh-in without weight", "type": "weighIn", "patch": {"weight": null}, "valid": false, "reason": "invalid_record"},
+    {"name": "weigh-in day not a date", "type": "weighIn", "patch": {"dayKey": "2026-02-30"}, "valid": false, "reason": "invalid_record"},
+    {"name": "weigh-in time without offset", "type": "weighIn", "patch": {"weighedAt": "2026-11-04T07:12:00"}, "valid": false, "reason": "invalid_record"},
+    {"name": "weigh-in with a photo", "type": "weighIn", "patch": {"photo": "data:image/jpeg;base64,AAAA"}, "valid": false, "reason": "invalid_record"},
+    {"name": "weigh-in schema 2 is unknown", "type": "weighIn", "patch": {"schemaVersion": 2}, "valid": false, "reason": "unknown_schema_version"},
+    {"name": "settings unit kg", "type": "settings", "patch": {"weightUnit": "kg"}, "valid": true},
+    {"name": "settings unit st", "type": "settings", "patch": {"weightUnit": "st"}, "valid": false, "reason": "invalid_record"},
+    {"name": "settings unit empty", "type": "settings", "patch": {"weightUnit": ""}, "valid": false, "reason": "invalid_record"},
+    {"name": "settings unit KG", "type": "settings", "patch": {"weightUnit": "KG"}, "valid": false, "reason": "invalid_record"},
+    {"name": "settings with an extra key", "type": "settings", "patch": {"theme": "dark"}, "valid": false, "reason": "invalid_record"}
   ]
 }

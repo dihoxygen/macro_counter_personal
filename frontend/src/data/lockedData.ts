@@ -20,6 +20,8 @@ export function lockedRepositories(): Omit<UserData, 'close'> {
     savedFoods: locked('savedFoods') as UserData['savedFoods'],
     goals: locked('goals') as UserData['goals'],
     calorieGoals: locked('calorieGoals') as UserData['calorieGoals'],
+    weighIns: locked('weighIns') as UserData['weighIns'],
+    settings: locked('settings') as UserData['settings'],
     log: locked('log') as UserData['log'],
     devicePreferences: locked('devicePreferences') as UserData['devicePreferences'],
     entryVersions: locked('entryVersions') as UserData['entryVersions'],

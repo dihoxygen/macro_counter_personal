@@ -73,7 +73,7 @@ public static class SyncEndpoints
         if (problem is not null) return problem;
         if (request!.Changes.Count == 0) return Problems.InvalidRequest("Send at least one change.");
 
-        var validation = SyncValidator.Validate(request);
+        var validation = SyncValidator.Validate(request, clock.GetUtcNow());
         if (validation.TooMany)
         {
             await AuditRejected(context, audit, AuditReason.TooManyChanges);

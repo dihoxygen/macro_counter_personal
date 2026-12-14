@@ -6,6 +6,8 @@ import { openDb, type Db } from '../../../src/data/db';
 import { IdbEntryRepository } from '../../../src/data/entryRepository';
 import { peek, pendingCount, quarantineCount } from '../../../src/data/outbox';
 import { IdbCalorieGoalRepository } from '../../../src/data/calorieGoalRepository';
+import { IdbSettingsRepository } from '../../../src/data/settingsRepository';
+import { IdbWeighInRepository } from '../../../src/data/weighInRepository';
 import { IdbProteinGoalRepository } from '../../../src/data/proteinGoalRepository';
 import type { LogEntry } from '../../../src/data/records';
 import type { NewEntry } from '../../../src/data/repositories';
@@ -364,6 +366,88 @@ describe('merges', () => {
     expect(await db.get('savedFoods', food.id)).toBeUndefined();
     expect(await db.get('savedFoods', 'canonical')).toBeDefined();
     expect(await pendingCount(db)).toBe(0);
+  });
+});
+
+describe('weigh-ins and settings (feature 011)', () => {
+  const weighIns = () =>
+    new IdbWeighInRepository(
+      db,
+      () => {},
+      () => new Date('2026-11-04T12:00:00'),
+    );
+
+  it('sends a weigh-in and the settings as their own kinds of change', async () => {
+    const weighIn = await weighIns().saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+    await new IdbSettingsRepository(db).setWeightUnit('kg');
+    const [settings] = await db.getAll('settings');
+
+    await engine.runRound();
+
+    expect(api.pushes[0]!.changes).toEqual([
+      { type: 'weighIn', op: 'upsert', id: weighIn.id, record: weighIn },
+      { type: 'settings', op: 'upsert', id: settings!.id, record: settings },
+    ]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('moves a merged weigh-in and merged settings to their canonical ids', async () => {
+    const weighIn = await weighIns().saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+    await new IdbSettingsRepository(db).setWeightUnit('kg');
+    const [settings] = await db.getAll('settings');
+    api.respond = () => ({
+      revision: 1,
+      results: [
+        { type: 'weighIn', id: weighIn.id, status: 'merged', canonicalId: 'canonical-w' },
+        { type: 'settings', id: settings!.id, status: 'merged', canonicalId: 'canonical-s' },
+      ],
+    });
+
+    await engine.runRound();
+
+    expect((await db.getAll('weighIns')).map((w) => w.id)).toEqual(['canonical-w']);
+    expect((await db.getAll('settings')).map((s) => s.id)).toEqual(['canonical-s']);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('sends a deleted weigh-in as a delete with its time', async () => {
+    const weighIn = await weighIns().saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+    await engine.runRound();
+    await weighIns().delete(weighIn.id);
+    const [queued] = await db.getAll('outbox');
+
+    await engine.runRound();
+
+    expect(api.pushes[1]!.changes).toEqual([
+      { type: 'weighIn', op: 'delete', id: weighIn.id, deletedAt: queued!.deletedAt },
+    ]);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('sets aside a weigh-in the server would refuse', async () => {
+    const weighIn = await weighIns().saveForDay(
+      '2026-11-04',
+      { amount: 177.3, unit: 'lb' },
+      '2026-11-04T07:00:00.000Z',
+    );
+    await db.put('weighIns', { ...weighIn, weight: { amount: 900, unit: 'lb' } });
+
+    await engine.runRound();
+
+    expect(api.pushes).toEqual([]);
+    expect(await db.count('quarantine')).toBe(1);
   });
 });
 

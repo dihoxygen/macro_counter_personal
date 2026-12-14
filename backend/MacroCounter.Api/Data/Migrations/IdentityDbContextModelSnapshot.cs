@@ -19,7 +19,7 @@ namespace MacroCounter.Api.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("macro")
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -870,6 +870,129 @@ namespace MacroCounter.Api.Data.Migrations
                     b.ToTable("trusted_devices", "macro");
                 });
 
+            modelBuilder.Entity("MacroCounter.Api.Data.UserSettingsRow", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_at");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<string>("WeightUnit")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("weight_unit");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("UserId", "Revision")
+                        .HasDatabaseName("ix_user_settings_user_id_revision");
+
+                    b.ToTable("user_settings", "macro_data", t =>
+                        {
+                            t.HasCheckConstraint("ck_user_settings_weight_unit", "weight_unit in ('kg', 'lb')");
+                        });
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.WeighInAlias", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("AliasId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("alias_id");
+
+                    b.Property<Guid>("CanonicalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("canonical_id");
+
+                    b.HasKey("UserId", "AliasId");
+
+                    b.ToTable("weigh_in_aliases", "macro_data");
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.WeighInRow", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double?>("Amount")
+                        .HasColumnType("double precision")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly?>("DayKey")
+                        .HasColumnType("date")
+                        .HasColumnName("day_key");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_at");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("text")
+                        .HasColumnName("unit");
+
+                    b.Property<DateTimeOffset?>("WeighedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("weighed_at");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("UserId", "DayKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_weigh_ins_natural_key")
+                        .HasFilter("deleted_at is null");
+
+                    b.HasIndex("UserId", "Revision")
+                        .HasDatabaseName("ix_weigh_ins_user_id_revision");
+
+                    b.ToTable("weigh_ins", "macro_data", t =>
+                        {
+                            t.HasCheckConstraint("ck_weigh_ins_weight", "(deleted_at is not null and day_key is null and weighed_at is null and amount is null and unit is null) or (deleted_at is null and day_key is not null and weighed_at is not null and amount is not null and unit is not null and ((unit = 'lb' and amount between 20 and 700) or (unit = 'kg' and amount between 9.0718474 and 317.514659)))");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -1076,6 +1199,33 @@ namespace MacroCounter.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("MacroCounter.Api.Data.TrustedDevice", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.UserSettingsRow", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.WeighInAlias", b =>
+                {
+                    b.HasOne("MacroCounter.Api.Auth.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MacroCounter.Api.Data.WeighInRow", b =>
                 {
                     b.HasOne("MacroCounter.Api.Auth.AppUser", null)
                         .WithMany()

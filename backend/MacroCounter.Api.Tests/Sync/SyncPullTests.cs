@@ -62,6 +62,26 @@ public class SyncPullTests(PostgresFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Weigh_ins_and_settings_come_back_in_their_own_shape()
+    {
+        var (weighIn, settings) = (Guid.NewGuid(), Guid.NewGuid());
+        await _client.PushAsync(Now,
+            Upsert("weighIn", weighIn, WeighIn(weighIn, Now, 80.4, "kg", "2026-11-03", Start.AddMinutes(-30))),
+            Upsert("settings", settings, Settings(settings, Now, "kg")));
+
+        var changes = await _client.PullAllAsync();
+
+        Assert.Equal(["settings", "weighIn"], changes.Select(c => c.GetProperty("type").GetString()!).Order());
+        var record = changes.Find("weighIn", weighIn)!.Value.GetProperty("record");
+        Assert.Equal("2026-11-03", record.GetProperty("dayKey").GetString());
+        Assert.Equal(Iso(Start.AddMinutes(-30)), record.GetProperty("weighedAt").GetString());
+        Assert.Equal(80.4, record.GetProperty("weight").GetProperty("amount").GetDouble());
+        Assert.Equal("kg", record.GetProperty("weight").GetProperty("unit").GetString());
+        Assert.Equal(1, record.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("kg", changes.Find("settings", settings)!.Value.GetProperty("record").GetProperty("weightUnit").GetString());
+    }
+
+    [Fact]
     public async Task Pages_follow_the_cursor_and_say_when_there_is_more()
     {
         var ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
